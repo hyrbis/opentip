@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdapter, listAdapters } from "@opentip/chains";
-import { createIntent, formatAmount, parseAmount, type ChainId } from "@opentip/core";
-import { findStaffForGuest, insertIntent } from "@opentip/db";
+import { createIntent, formatAmount, parseAmount, pickFreeTag, type ChainId } from "@opentip/core";
+import { findStaffForGuest, insertIntent, listOpenTags } from "@opentip/db";
 import { getDb } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -72,11 +72,19 @@ export async function POST(request: Request) {
       return badRequest("amount too small");
     }
 
+    // Chains without a memo identify the intent by a tag in the last minor units.
+    const tag = adapter.supportsMemo
+      ? undefined
+      : pickFreeTag(await listOpenTags(db, wallet.address, asset.symbol, asset.contract ?? null));
+    const reference = adapter.createReference?.();
+
     const intent = createIntent({
       venueId: target.venue.id,
       staffId: target.staff.id,
       recipient: wallet.address,
       money,
+      ...(tag !== undefined ? { tag } : {}),
+      ...(reference !== undefined ? { reference } : {}),
     });
     const paymentRequest = adapter.buildPaymentRequest(intent);
 
@@ -91,7 +99,8 @@ export async function POST(request: Request) {
       recipient: intent.recipient,
       amountMinor: money.minor,
       exactMinor: paymentRequest.exactMinor,
-      reference: null,
+      reference: reference ?? null,
+      tag: tag ?? null,
       status: intent.status,
       createdAt: intent.createdAt,
       expiresAt: intent.expiresAt,
@@ -103,7 +112,10 @@ export async function POST(request: Request) {
         uri: paymentRequest.uri,
         qrPayload: paymentRequest.qrPayload,
         memo: paymentRequest.memo,
+        recipient: intent.recipient,
+        chainName: adapter.displayName,
         exactMinor: paymentRequest.exactMinor.toString(),
+        exactAmount: formatAmount({ asset, minor: paymentRequest.exactMinor }),
         amount: formatAmount(money),
         symbol: asset.symbol,
         expiresAt: intent.expiresAt.toISOString(),

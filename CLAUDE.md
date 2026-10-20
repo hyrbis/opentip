@@ -37,5 +37,5 @@ pnpm --filter @opentip/web dev  # http://localhost:3000
 
 - `apps/web` — Next.js 16 (App Router, Tailwind 4).
 - `packages/core` — pure domain logic, vitest.
-- `packages/chains` — `ChainAdapter`, registry, adapters (TON done; EVM, Solana, Tron planned).
+- `packages/chains` — `ChainAdapter`, registry, adapters: TON, Tron (USDT), Base (USDC, EVM factory), Solana (Solana Pay).
 - `packages/db` — Drizzle schema for Postgres.

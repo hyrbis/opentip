@@ -36,10 +36,11 @@ payment through an indexer.
 
 | Chain | Assets | Status |
 | --- | --- | --- |
-| TON | USDT, TON | first adapter, in progress |
-| Tron | USDT (TRC-20) | planned |
-| Base / Polygon / Arbitrum | USDC, USDT | planned |
-| Solana | USDC (Solana Pay) | planned |
+| TON | USDT, TON | done, comment `otp:<id>` |
+| Tron | USDT (TRC-20) | done, tagged amount |
+| Base | USDC | done, tagged amount, EIP-681 link |
+| Polygon / Arbitrum | USDC | one `createEvmAdapter` call away |
+| Solana | USDC, SOL | done, Solana Pay reference |
 
 ## Stack
 

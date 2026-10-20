@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { IntentStatus } from "@opentip/core";
 import type { Db } from "./index";
 import { paymentIntents, staff, tips, venues, wallets } from "./schema";
@@ -32,6 +32,29 @@ export async function findStaffForGuest(
   if (!row) return null;
   const staffWallets = await db.select().from(wallets).where(eq(wallets.staffId, row.staff.id));
   return { venue: row.venue, staff: row.staff, wallets: staffWallets };
+}
+
+/** Tags of pending intents for one recipient and asset. Used to pick a free amount tag. */
+export async function listOpenTags(
+  db: Db,
+  recipient: string,
+  assetSymbol: string,
+  assetContract: string | null,
+): Promise<number[]> {
+  const rows = await db
+    .select({ tag: paymentIntents.tag })
+    .from(paymentIntents)
+    .where(
+      and(
+        eq(paymentIntents.recipient, recipient),
+        eq(paymentIntents.assetSymbol, assetSymbol),
+        assetContract === null
+          ? isNull(paymentIntents.assetContract)
+          : eq(paymentIntents.assetContract, assetContract),
+        eq(paymentIntents.status, "pending"),
+      ),
+    );
+  return rows.flatMap((r) => (r.tag === null ? [] : [r.tag]));
 }
 
 export async function insertIntent(db: Db, row: NewIntentRow): Promise<void> {

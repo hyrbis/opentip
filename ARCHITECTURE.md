@@ -50,9 +50,12 @@ hides the difference. Details in [ADR 0003](docs/adr/0003-payment-verification.m
 | Chain | Reference carrier |
 | --- | --- |
 | TON | text comment / jetton forward payload `otp:<intentId>` |
-| Solana | Solana Pay `reference` public key, one per intent |
+| Solana | Solana Pay `reference` public key, one per intent (`adapter.createReference()`) |
 | EVM | no memo; match by recipient + token + exact amount with a unique micro-unit tag |
 | Tron | same as EVM |
+
+Tron and EVM accept token transfers only (USDT TRC-20, USDC). See
+[ADR 0006](docs/adr/0006-stablecoin-first-on-memo-less-chains.md).
 
 ## Guest surface
 

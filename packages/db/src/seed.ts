@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getAdapter } from "@opentip/chains";
+import type { ChainId } from "@opentip/core";
 import * as schema from "./schema";
 import { staff, venues, wallets } from "./schema";
 
@@ -11,13 +12,23 @@ function fail(message: string): never {
 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
-  const rawAddress = process.env.SEED_TON_ADDRESS;
   if (!url) fail("DATABASE_URL is not set. Copy .env.example to .env and fill it in.");
-  if (!rawAddress) fail("SEED_TON_ADDRESS is not set. Put a TON wallet address in .env.");
+  if (!process.env.SEED_TON_ADDRESS) fail("SEED_TON_ADDRESS is not set. Put a TON wallet address in .env.");
 
-  const ton = getAdapter("ton");
-  if (!ton.validateAddress(rawAddress)) fail(`SEED_TON_ADDRESS is not a valid TON address: ${rawAddress}`);
-  const address = ton.normalizeAddress(rawAddress);
+  // One wallet per chain. TON is required, the others are optional.
+  const seedWallets: Array<{ chain: ChainId; env: string }> = [
+    { chain: "ton", env: "SEED_TON_ADDRESS" },
+    { chain: "tron", env: "SEED_TRON_ADDRESS" },
+    { chain: "base", env: "SEED_EVM_ADDRESS" },
+    { chain: "solana", env: "SEED_SOLANA_ADDRESS" },
+  ];
+  const resolved = seedWallets.flatMap(({ chain, env }) => {
+    const raw = process.env[env];
+    if (!raw) return [];
+    const adapter = getAdapter(chain);
+    if (!adapter.validateAddress(raw)) fail(`${env} is not a valid ${adapter.displayName} address: ${raw}`);
+    return [{ chain, address: adapter.normalizeAddress(raw) }];
+  });
 
   const client = postgres(url, { prepare: false, max: 1 });
   const db = drizzle(client, { schema });
@@ -34,17 +45,20 @@ async function main(): Promise<void> {
       .values({ id: "staff_anna", ...person })
       .onConflictDoUpdate({ target: staff.id, set: person });
 
-    const wallet = { staffId: "staff_anna", chain: "ton" as const, address };
-    await db
-      .insert(wallets)
-      .values({ id: "wallet_anna_ton", ...wallet })
-      .onConflictDoUpdate({ target: wallets.id, set: wallet });
+    for (const { chain, address } of resolved) {
+      const wallet = { staffId: "staff_anna", chain, address };
+      await db
+        .insert(wallets)
+        .values({ id: `wallet_anna_${chain}`, ...wallet })
+        .onConflictDoUpdate({ target: wallets.id, set: wallet });
+    }
   } finally {
     await client.end();
   }
 
   const origin = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  console.log(`Seeded demo venue. Guest page: ${origin}/t/demo-cafe/anna`);
+  const chains = resolved.map((w) => w.chain).join(", ");
+  console.log(`Seeded demo venue with wallets on ${chains}. Guest page: ${origin}/t/demo-cafe/anna`);
 }
 
 main().catch((error: unknown) => {

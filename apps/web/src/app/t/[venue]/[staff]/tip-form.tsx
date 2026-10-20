@@ -23,9 +23,12 @@ type Phase = "pick" | "creating" | "pay" | "confirmed" | "expired";
 
 interface Payment {
   id: string;
-  uri: string;
+  uri?: string;
   memo?: string;
+  recipient: string;
+  chainName: string;
   amount: string;
+  exactAmount: string;
   symbol: string;
   expiresAt: number;
   qrDataUrl: string;
@@ -33,10 +36,13 @@ interface Payment {
 
 interface CreateIntentResponse {
   id: string;
-  uri: string;
+  uri?: string;
   qrPayload: string;
   memo?: string;
+  recipient: string;
+  chainName: string;
   exactMinor: string;
+  exactAmount: string;
   amount: string;
   symbol: string;
   expiresAt: string;
@@ -56,6 +62,37 @@ function formatCountdown(ms: number): string {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function CopyRow({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access can be denied. The value stays visible for manual copy.
+    }
+  }
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-col">
+        <span className="text-xs text-zinc-500">{label}</span>
+        <code className="font-mono text-sm break-all">
+          {value}
+          {suffix ? ` ${suffix}` : ""}
+        </code>
+      </div>
+      <button
+        type="button"
+        onClick={copy}
+        className="min-h-10 shrink-0 rounded-lg border border-zinc-200 px-3 text-sm dark:border-zinc-800"
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
 }
 
 function defaultOptionIndex(options: TipOption[]): number {
@@ -155,9 +192,12 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
       const qrDataUrl = await toDataURL(data.qrPayload, { width: 256, margin: 1 });
       setPayment({
         id: data.id,
-        uri: data.uri,
+        ...(data.uri ? { uri: data.uri } : {}),
         ...(data.memo ? { memo: data.memo } : {}),
+        recipient: data.recipient,
+        chainName: data.chainName,
         amount: data.amount,
+        exactAmount: data.exactAmount,
         symbol: data.symbol,
         expiresAt: new Date(data.expiresAt).getTime(),
         qrDataUrl,
@@ -184,9 +224,20 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
           height={256}
           className="rounded-xl bg-white p-2"
         />
-        <a href={payment.uri} className={primaryButton}>
-          Open wallet
-        </a>
+        {payment.uri ? (
+          <a href={payment.uri} className={primaryButton}>
+            Open wallet
+          </a>
+        ) : null}
+        {!payment.uri || payment.exactAmount !== payment.amount ? (
+          <div className="flex w-full flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+            <p className="text-sm text-zinc-500">
+              Send exactly this amount on {payment.chainName}. The last digits identify your tip.
+            </p>
+            <CopyRow label="Amount" value={payment.exactAmount} suffix={payment.symbol} />
+            <CopyRow label="Address" value={payment.recipient} />
+          </div>
+        ) : null}
         {payment.memo ? (
           <div className="flex w-full flex-col items-center gap-1 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
             <code className="font-mono text-base break-all">{payment.memo}</code>

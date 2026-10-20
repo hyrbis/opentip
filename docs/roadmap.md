@@ -15,8 +15,9 @@
 
 ## Phase 2
 
-- [ ] Tron adapter (USDT TRC-20) — biggest stablecoin audience
-- [ ] EVM adapter (Base USDC) and Solana adapter (Solana Pay)
+- [x] Tron adapter (USDT TRC-20) — biggest stablecoin audience
+- [x] EVM adapter (Base USDC) and Solana adapter (Solana Pay)
+- [ ] Polygon and Arbitrum through `createEvmAdapter`
 - [ ] Team pool: tip "the whole team", split by shift weights
 - [ ] Guest review together with the tip (1–5 stars + text)
 - [ ] Telegram notifications to staff on each confirmed tip

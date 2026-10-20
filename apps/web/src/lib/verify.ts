@@ -1,5 +1,12 @@
 import { getAdapter } from "@opentip/chains";
-import { isExpired, shortId, type IntentStatus, type PaymentIntent } from "@opentip/core";
+import {
+  isExpired,
+  shortId,
+  type ChainId,
+  type IntentStatus,
+  type PaymentIntent,
+} from "@opentip/core";
+import type { VerifyContext } from "@opentip/chains";
 import { insertTipIfAbsent, markIntent, type IntentRow } from "@opentip/db";
 import { getDb } from "./db";
 
@@ -22,7 +29,40 @@ function toPaymentIntent(row: IntentRow): PaymentIntent {
     createdAt: row.createdAt,
     expiresAt: row.expiresAt,
     status: row.status,
+    ...(row.tag !== null ? { tag: row.tag } : {}),
+    ...(row.reference !== null ? { reference: row.reference } : {}),
   };
+}
+
+/** Indexer settings per chain. Keys and RPC URLs come from the server environment only. */
+function verifyContext(chain: ChainId, since: Date): VerifyContext {
+  const env = process.env;
+  const ctx: VerifyContext = { fetch: globalThis.fetch, since };
+  const testnet = (flag: string | undefined) => (flag === "testnet" ? "testnet" : "mainnet");
+  switch (chain) {
+    case "ton":
+      if (env.TONAPI_KEY) ctx.apiKey = env.TONAPI_KEY;
+      ctx.network = testnet(env.TON_NETWORK);
+      break;
+    case "tron":
+      if (env.TRONGRID_API_KEY) ctx.apiKey = env.TRONGRID_API_KEY;
+      ctx.network = testnet(env.TRON_NETWORK);
+      break;
+    case "solana":
+      if (env.SOLANA_RPC_URL) ctx.rpcUrl = env.SOLANA_RPC_URL;
+      ctx.network = testnet(env.SOLANA_NETWORK);
+      break;
+    case "base":
+      if (env.EVM_RPC_URL_BASE) ctx.rpcUrl = env.EVM_RPC_URL_BASE;
+      break;
+    case "polygon":
+      if (env.EVM_RPC_URL_POLYGON) ctx.rpcUrl = env.EVM_RPC_URL_POLYGON;
+      break;
+    case "arbitrum":
+      if (env.EVM_RPC_URL_ARBITRUM) ctx.rpcUrl = env.EVM_RPC_URL_ARBITRUM;
+      break;
+  }
+  return ctx;
 }
 
 /** Checks the chain for a payment that matches the intent. Reads only, never signs. */
@@ -33,12 +73,10 @@ export async function verifyIntent(row: IntentRow): Promise<VerifyResult> {
   const db = getDb();
 
   // Check the chain before the deadline, so a payment sent in the last minute is not lost.
-  const check = await getAdapter(row.chain).verifyPayment(intent, {
-    fetch: globalThis.fetch,
-    since: row.createdAt,
-    ...(process.env.TONAPI_KEY ? { apiKey: process.env.TONAPI_KEY } : {}),
-    network: process.env.TON_NETWORK === "testnet" ? "testnet" : "mainnet",
-  });
+  const check = await getAdapter(row.chain).verifyPayment(
+    intent,
+    verifyContext(row.chain, row.createdAt),
+  );
 
   if (check.status === "confirmed") {
     await insertTipIfAbsent(db, {
