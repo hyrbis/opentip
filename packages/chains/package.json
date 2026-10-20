@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "echo \"(chains) no linter configured yet\"",
@@ -11,8 +13,10 @@
     "build": "echo \"(chains) consumed as source via workspace\""
   },
   "dependencies": {
+    "@noble/hashes": "^2.4.0",
     "@opentip/core": "workspace:*",
-    "@ton/core": "^0.60.0"
+    "@ton/core": "^0.60.0",
+    "bs58": "^6.0.0"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

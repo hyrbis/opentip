@@ -72,6 +72,8 @@ export const paymentIntents = pgTable(
     exactMinor: bigint("exact_minor", { mode: "bigint" }).notNull(),
     /** Solana Pay reference key; null on other chains. */
     reference: text("reference"),
+    /** Amount tag (1..999) on chains without a memo; null otherwise. */
+    tag: integer("tag"),
     status: intentStatusEnum("status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

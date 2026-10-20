@@ -35,6 +35,10 @@ export interface PaymentIntent {
   readonly createdAt: Date;
   readonly expiresAt: Date;
   readonly status: IntentStatus;
+  /** Amount tag for chains without a memo (1..999). Undefined on memo chains. */
+  readonly tag?: number;
+  /** Per-intent reference account for Solana Pay. Undefined on other chains. */
+  readonly reference?: string;
 }
 
 export interface Tip {

@@ -10,6 +10,8 @@ export interface CreateIntentInput {
   money: Money;
   now?: Date;
   id?: string;
+  tag?: number;
+  reference?: string;
 }
 
 export function createIntent(input: CreateIntentInput): PaymentIntent {
@@ -26,6 +28,8 @@ export function createIntent(input: CreateIntentInput): PaymentIntent {
     createdAt: now,
     expiresAt: new Date(now.getTime() + INTENT_TTL_MS),
     status: "pending",
+    ...(input.tag !== undefined ? { tag: input.tag } : {}),
+    ...(input.reference !== undefined ? { reference: input.reference } : {}),
   };
 }
 
@@ -57,4 +61,27 @@ export function tagAmount(minor: bigint, tag: number, tagDigits = 3): bigint {
   }
   const base = minor - (minor % mod);
   return base + BigInt(tag);
+}
+
+/** Reads the tag back from a tagged amount. */
+export function readTag(minor: bigint, tagDigits = 3): number {
+  return Number(minor % 10n ** BigInt(tagDigits));
+}
+
+/**
+ * Picks a random tag in 1..999 that is not in `used`. The caller passes the tags
+ * of open intents for the same recipient and asset.
+ */
+export function pickFreeTag(
+  used: Iterable<number>,
+  random: () => number = Math.random,
+  tagDigits = 3,
+): number {
+  const max = 10 ** tagDigits - 1;
+  const taken = new Set(used);
+  if (taken.size >= max) throw new RangeError("no free amount tag");
+  for (;;) {
+    const tag = 1 + Math.floor(random() * max);
+    if (!taken.has(tag)) return tag;
+  }
 }

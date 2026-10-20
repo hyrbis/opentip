@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createIntent, intentMemo, isExpired, parseIntentMemo, tagAmount } from "../intent";
+import {
+  createIntent,
+  intentMemo,
+  isExpired,
+  parseIntentMemo,
+  pickFreeTag,
+  readTag,
+  tagAmount,
+} from "../intent";
 import type { Asset } from "../types";
 
 const USDC: Asset = { chain: "base", symbol: "USDC", decimals: 6, contract: "0x...", stable: true };
@@ -49,9 +57,31 @@ describe("tagAmount", () => {
     expect(tagAmount(5_000_000n, 417)).toBe(5_000_417n);
     expect(tagAmount(5_000_999n, 1)).toBe(5_000_001n);
   });
+  it("reads the tag back", () => {
+    expect(readTag(5_000_417n)).toBe(417);
+    expect(readTag(tagAmount(123_456_789n, 7))).toBe(7);
+  });
   it("rejects tags outside 1..999", () => {
     expect(() => tagAmount(1n, 0)).toThrow(RangeError);
     expect(() => tagAmount(1n, 1000)).toThrow(RangeError);
     expect(() => tagAmount(1n, 1.5)).toThrow(RangeError);
+  });
+});
+
+describe("pickFreeTag", () => {
+  it("skips used tags", () => {
+    const seq = [0, 0.001, 0.999];
+    let i = 0;
+    const random = () => seq[i++] ?? 0.5;
+    // 0 -> tag 1 (used), 0.001 -> tag 1 (used), 0.999 -> tag 999
+    expect(pickFreeTag([1], random)).toBe(999);
+  });
+  it("keeps the tag in 1..999", () => {
+    expect(pickFreeTag([], () => 0)).toBe(1);
+    expect(pickFreeTag([], () => 0.9999999)).toBe(999);
+  });
+  it("throws when every tag is taken", () => {
+    const all = Array.from({ length: 999 }, (_, i) => i + 1);
+    expect(() => pickFreeTag(all)).toThrow(RangeError);
   });
 });

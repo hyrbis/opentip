@@ -2,9 +2,9 @@ import type { Asset, ChainFamily, ChainId, PaymentIntent } from "@opentip/core";
 
 /** What the guest page needs to render a payment: a deep link and a QR payload. */
 export interface PaymentRequest {
-  /** Wallet deep link (ton://, solana:, ethereum:, tronlink://...). */
-  readonly uri: string;
-  /** String to encode into the QR. Often equals `uri`. */
+  /** Wallet deep link (ton://, solana:, ethereum:). Undefined when the chain has no common scheme. */
+  readonly uri?: string;
+  /** String to encode into the QR. Equals `uri` when there is one, else the bare address. */
   readonly qrPayload: string;
   /** Exact amount the wallet will send, in minor units (may carry a tag). */
   readonly exactMinor: bigint;
@@ -23,6 +23,8 @@ export interface VerifyContext {
   /** Only look at transfers after this time. */
   since: Date;
   apiKey?: string;
+  /** JSON-RPC endpoint for chains that are verified through a node (EVM, Solana). */
+  rpcUrl?: string;
   network?: "mainnet" | "testnet";
 }
 
