@@ -36,6 +36,8 @@ export interface ChainAdapter {
   /** Whether the chain can carry a per-payment reference (memo, comment or reference key). */
   readonly supportsMemo: boolean;
 
+  /** Makes a fresh per-intent reference on chains that match by reference account (Solana Pay). */
+  createReference?(): string;
   validateAddress(address: string): boolean;
   /** Normalize an address to the canonical form stored in the database. */
   normalizeAddress(address: string): string;
