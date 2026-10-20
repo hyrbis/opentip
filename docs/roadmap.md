@@ -1,0 +1,28 @@
+# Roadmap
+
+## MVP (target: one week of evenings)
+
+- [x] Monorepo scaffold, CI, docs
+- [x] `core`: money, PaymentIntent, split with largest-remainder rounding, tests
+- [x] `chains`: adapter interface, registry, TON adapter (USDT jetton + TON)
+- [x] `db`: schema for venues, staff, wallets, intents, tips
+- [ ] Guest page `/t/<venue>/<staff>`: amount presets, asset switch, QR + deep link,
+      confirmation polling
+- [ ] Staff sign-in with Telegram, wallet linking by signature, tip history
+- [ ] Venue admin: staff list, printable QR cards (PDF)
+- [ ] Deploy to Vercel + Neon, demo venue with testnet wallets
+- [ ] README with GIF and architecture diagram
+
+## Phase 2
+
+- [ ] Tron adapter (USDT TRC-20) — biggest stablecoin audience
+- [ ] EVM adapter (Base USDC) and Solana adapter (Solana Pay)
+- [ ] Team pool: tip "the whole team", split by shift weights
+- [ ] Guest review together with the tip (1–5 stars + text)
+- [ ] Telegram notifications to staff on each confirmed tip
+
+## Phase 3 (if there is traction)
+
+- [ ] Venue dashboard with charts (D3): tips per day, per person, per table
+- [ ] Multi-language guest page (EN, SR, RU)
+- [ ] Hosted version with venue onboarding

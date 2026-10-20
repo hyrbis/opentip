@@ -1,0 +1,74 @@
+# Architecture
+
+## Modules
+
+```
+apps/web            Next.js app: guest flow, staff dashboard, venue admin, TMA shell
+packages/core       Domain model. No I/O, no framework. Fully unit-tested.
+packages/chains     ChainAdapter interface + one adapter per chain family.
+packages/db         Drizzle schema and migrations (Postgres).
+```
+
+Dependency direction: `web -> chains -> core`, `web -> db -> core`.
+`core` depends on nothing.
+
+## Domain model
+
+- **Venue** — a cafe, bar or salon. Has a slug, a name and a list of staff.
+- **Staff** — a person who receives tips. Signs in with Telegram. Has one or
+  more **Wallets**, one per chain.
+- **PaymentIntent** — one attempt by a guest to tip. Fixes the recipient, the
+  asset, the amount and a unique reference. Expires after 30 minutes.
+- **Tip** — a confirmed on-chain payment matched to a PaymentIntent.
+- **SplitRule** — how a venue divides a tip that is addressed to the whole team
+  (phase 2, see [ADR 0005](docs/adr/0005-team-pool-phase-2.md)).
+
+Money is always a `bigint` in the asset's minor units. Display formatting
+happens at the edge.
+
+## Payment lifecycle
+
+```
+guest opens /t/<venue>/<staff>
+  -> picks asset + amount
+  -> POST /api/intents            creates PaymentIntent (status: pending)
+  -> adapter.buildPaymentRequest  returns deep link + QR payload
+  -> guest pays from own wallet
+  -> page polls GET /api/intents/<id>
+  -> server calls adapter.verifyPayment, which queries a public indexer
+  -> on match: Tip is written, intent -> confirmed, page shows "received"
+  -> on expiry without match: intent -> expired
+```
+
+The server never signs anything. Confirmation is read-only.
+
+## How a payment is matched to an intent
+
+Each chain family offers a different way to carry a reference. The adapter
+hides the difference. Details in [ADR 0003](docs/adr/0003-payment-verification.md).
+
+| Chain | Reference carrier |
+| --- | --- |
+| TON | text comment / jetton forward payload `otp:<intentId>` |
+| Solana | Solana Pay `reference` public key, one per intent |
+| EVM | no memo; match by recipient + token + exact amount with a unique micro-unit tag |
+| Tron | same as EVM |
+
+## Guest surface
+
+The guest page is a plain web page first. It also works inside Telegram as a
+Mini App, but it does not depend on Telegram. Reason: guests without Telegram
+must be able to tip, and Telegram's payment rules for Mini Apps must not block
+the core flow. See [ADR 0004](docs/adr/0004-web-first-guest-flow.md).
+
+## Staff and venue surface
+
+Staff sign in with Telegram (Login Widget on the web, `initData` inside the
+Mini App). Wallet linking asks the wallet to sign a short message so the
+address is proven, not typed.
+
+## Out of scope on purpose
+
+- Custody, escrow, fiat off-ramp, KYC. See [ADR 0001](docs/adr/0001-non-custodial.md).
+- Smart contracts. A plain transfer is enough for a tip. A contract comes back
+  only if team pools need on-chain splitting.

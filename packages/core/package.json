@@ -1,0 +1,17 @@
+{
+  "name": "@opentip/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"(core) no linter configured yet\"",
+    "test": "vitest run",
+    "build": "echo \"(core) consumed as source via workspace\""
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

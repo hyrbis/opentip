@@ -1,0 +1,72 @@
+# OpenTip
+
+Non-custodial crypto tipping for service staff. A guest scans a QR code on the
+table, picks a waiter or barista, chooses an amount and pays in a stablecoin
+straight to that person's own wallet. OpenTip never holds the money.
+
+> Status: early scaffold. Nothing is deployed yet. See [docs/roadmap.md](docs/roadmap.md).
+
+## Why
+
+- Card-based tipping services (CloudTips, netmonet, Tips.am) take a cut, need a
+  local bank account and do not work for staff who get paid in crypto.
+- Existing crypto "tip jars" are a wallet address on a page. No staff list, no
+  venue, no confirmation screen, no history.
+- Stablecoins on cheap chains (USDT on TON and Tron, USDC on Base and Solana)
+  make a 2 EUR tip practical.
+
+## How it works
+
+1. **Venue** registers, adds staff, prints QR cards (one per table or one per person).
+2. **Staff** signs in with Telegram, links one or more wallets, gets a personal
+   link and QR code and sees their tip history.
+3. **Guest** opens the link in any browser or inside Telegram, picks a person
+   and an amount, pays from their wallet. The page waits for the on-chain
+   confirmation and shows "received".
+
+The server only stores profiles, wallet addresses and payment intents. It
+watches public indexers to confirm payments. It has no keys and no balances.
+
+## Chains
+
+Chains are plug-ins behind one `ChainAdapter` interface
+([packages/chains](packages/chains)). Each adapter knows how to build a
+payment request (deep link + QR payload), validate an address and confirm a
+payment through an indexer.
+
+| Chain | Assets | Status |
+| --- | --- | --- |
+| TON | USDT, TON | first adapter, in progress |
+| Tron | USDT (TRC-20) | planned |
+| Base / Polygon / Arbitrum | USDC, USDT | planned |
+| Solana | USDC (Solana Pay) | planned |
+
+## Stack
+
+- `apps/web` — Next.js 16, React 19, Tailwind 4. Guest pages, staff dashboard,
+  venue admin and the Telegram Mini App shell.
+- `packages/core` — domain model: money, payment intents, tip splitting. Pure
+  TypeScript, no framework.
+- `packages/chains` — `ChainAdapter` interface, registry and adapters.
+- `packages/db` — Drizzle ORM schema for Postgres.
+
+## Development
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm dev          # web app on http://localhost:3000
+pnpm check        # typecheck + lint + tests
+```
+
+Node 22 and pnpm 10 are required.
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — modules, data flow, payment lifecycle.
+- [docs/adr](docs/adr) — decisions and the reasons behind them.
+- [docs/roadmap.md](docs/roadmap.md) — MVP scope and what comes after.
+
+## License
+
+MIT

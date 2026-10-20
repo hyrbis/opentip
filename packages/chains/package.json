@@ -1,0 +1,21 @@
+{
+  "name": "@opentip/chains",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"(chains) no linter configured yet\"",
+    "test": "vitest run",
+    "build": "echo \"(chains) consumed as source via workspace\""
+  },
+  "dependencies": {
+    "@opentip/core": "workspace:*",
+    "@ton/core": "^0.60.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
