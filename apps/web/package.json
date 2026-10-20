@@ -15,11 +15,13 @@
     "react-dom": "19.3.0",
     "@opentip/core": "workspace:*",
     "@opentip/chains": "workspace:*",
-    "@opentip/db": "workspace:*"
+    "@opentip/db": "workspace:*",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

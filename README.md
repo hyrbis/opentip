@@ -54,10 +54,14 @@ payment through an indexer.
 
 ```bash
 pnpm install
-cp .env.example .env
-pnpm dev          # web app on http://localhost:3000
-pnpm check        # typecheck + lint + tests
+cp .env.example .env   # set DATABASE_URL and SEED_TON_ADDRESS
+pnpm db:migrate        # create tables
+pnpm db:seed           # demo venue and staff, prints the guest URL
+pnpm dev               # web app on http://localhost:3000
+pnpm check             # typecheck + lint + tests
 ```
+
+Open the guest URL that `pnpm db:seed` prints.
 
 Node 22 and pnpm 10 are required.
 

@@ -6,7 +6,7 @@
 - [x] `core`: money, PaymentIntent, split with largest-remainder rounding, tests
 - [x] `chains`: adapter interface, registry, TON adapter (USDT jetton + TON)
 - [x] `db`: schema for venues, staff, wallets, intents, tips
-- [ ] Guest page `/t/<venue>/<staff>`: amount presets, asset switch, QR + deep link,
+- [x] Guest page `/t/<venue>/<staff>`: amount presets, asset switch, QR + deep link,
       confirmation polling
 - [ ] Staff sign-in with Telegram, wallet linking by signature, tip history
 - [ ] Venue admin: staff list, printable QR cards (PDF)

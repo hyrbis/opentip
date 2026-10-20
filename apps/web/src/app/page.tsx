@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listAdapters } from "@opentip/chains";
 
 export default function Home() {
@@ -27,8 +28,11 @@ export default function Home() {
           ))}
         </ul>
       </section>
+      <Link href="/t/demo-cafe/anna" className="text-sm text-zinc-500 underline underline-offset-4">
+        Demo: /t/demo-cafe/anna
+      </Link>
       <p className="text-sm text-zinc-500">
-        Guest flow lives at <code className="font-mono">/t/&lt;venue&gt;/&lt;staff&gt;</code>. Coming next.
+        Guest flow lives at <code className="font-mono">/t/&lt;venue&gt;/&lt;staff&gt;</code>.
       </p>
     </main>
   );

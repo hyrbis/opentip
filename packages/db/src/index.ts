@@ -3,6 +3,7 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 export * from "./schema";
+export * from "./queries";
 
 export type Db = ReturnType<typeof createDb>;
 

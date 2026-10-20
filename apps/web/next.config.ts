@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // The guest page reads the database on each request.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {

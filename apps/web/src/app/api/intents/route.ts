@@ -1,0 +1,117 @@
+import { NextResponse } from "next/server";
+import { getAdapter, listAdapters } from "@opentip/chains";
+import { createIntent, formatAmount, parseAmount, type ChainId } from "@opentip/core";
+import { findStaffForGuest, insertIntent } from "@opentip/db";
+import { getDb } from "@/lib/db";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
+
+interface CreateIntentBody {
+  venue: string;
+  staff: string;
+  chain: ChainId;
+  symbol: string;
+  amount: string;
+}
+
+function badRequest(error: string, status = 400) {
+  return NextResponse.json({ error }, { status });
+}
+
+function parseBody(body: unknown): CreateIntentBody | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { venue, staff, chain, symbol, amount } = body as Record<string, unknown>;
+  if (
+    typeof venue !== "string" ||
+    typeof staff !== "string" ||
+    typeof chain !== "string" ||
+    typeof symbol !== "string" ||
+    typeof amount !== "string"
+  ) {
+    return null;
+  }
+  if (!AMOUNT_PATTERN.test(amount)) return null;
+  if (!listAdapters().some((a) => a.chain === chain)) return null;
+  return { venue, staff, chain: chain as ChainId, symbol, amount };
+}
+
+export async function POST(request: Request) {
+  try {
+    let raw: unknown;
+    try {
+      raw = await request.json();
+    } catch {
+      return badRequest("invalid json");
+    }
+    const body = parseBody(raw);
+    if (!body) return badRequest("invalid body");
+
+    const db = getDb();
+    const target = await findStaffForGuest(db, body.venue, body.staff);
+    if (!target) return badRequest("not found", 404);
+
+    const wallet = target.wallets.find((w) => w.chain === body.chain);
+    if (!wallet) return badRequest("no wallet for chain");
+
+    const adapter = getAdapter(body.chain);
+    const asset = adapter.assets.find((a) => a.symbol === body.symbol);
+    if (!asset) return badRequest("unknown asset");
+
+    let money;
+    try {
+      money = parseAmount(body.amount, asset);
+    } catch (error) {
+      if (error instanceof RangeError) return badRequest(error.message);
+      throw error;
+    }
+    // Minimum tip is 0.1 of the asset unit.
+    if (asset.decimals > 0 && money.minor < 10n ** BigInt(asset.decimals - 1)) {
+      return badRequest("amount too small");
+    }
+
+    const intent = createIntent({
+      venueId: target.venue.id,
+      staffId: target.staff.id,
+      recipient: wallet.address,
+      money,
+    });
+    const paymentRequest = adapter.buildPaymentRequest(intent);
+
+    await insertIntent(db, {
+      id: intent.id,
+      venueId: intent.venueId,
+      staffId: intent.staffId,
+      chain: asset.chain,
+      assetSymbol: asset.symbol,
+      assetContract: asset.contract ?? null,
+      decimals: asset.decimals,
+      recipient: intent.recipient,
+      amountMinor: money.minor,
+      exactMinor: paymentRequest.exactMinor,
+      reference: null,
+      status: intent.status,
+      createdAt: intent.createdAt,
+      expiresAt: intent.expiresAt,
+    });
+
+    return NextResponse.json(
+      {
+        id: intent.id,
+        uri: paymentRequest.uri,
+        qrPayload: paymentRequest.qrPayload,
+        memo: paymentRequest.memo,
+        exactMinor: paymentRequest.exactMinor.toString(),
+        amount: formatAmount(money),
+        symbol: asset.symbol,
+        expiresAt: intent.expiresAt.toISOString(),
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error(error);
+    return NextResponse.json({ error: "internal" }, { status: 500 });
+  }
+}
