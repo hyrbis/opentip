@@ -15,6 +15,16 @@ Read `README.md`, `ARCHITECTURE.md` and `docs/adr/*` before changing anything.
   `VerifyContext`, never import a global one.
 - New decisions go to `docs/adr/NNNN-slug.md`. Keep them short.
 
+## Git
+
+- Remote: `https://github.com/hyrbis/opentip`. Push to `main` is allowed.
+- Use Conventional Commits: `type(scope): subject`. Types: `feat`, `fix`,
+  `docs`, `chore`, `refactor`, `test`, `ci`, `build`. Scope is optional
+  (`web`, `core`, `chains`, `db`).
+- Subject in imperative mood, lower case, no trailing period, max 72 chars.
+- Do not mention AI tools or AI collaboration in commits or PRs. No
+  `Co-Authored-By` lines for AI agents, no "Generated with" footers.
+
 ## Commands
 
 ```bash
