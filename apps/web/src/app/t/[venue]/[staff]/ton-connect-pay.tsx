@@ -48,7 +48,11 @@ export function TonConnectPay({ intentId, label, network, className }: TonConnec
       });
     } catch (e) {
       // The wallet rejected or the user closed it. Nothing was sent.
-      setError(e instanceof Error && /reject|cancel|declin/i.test(e.message) ? "Cancelled in the wallet." : "The wallet did not sign.");
+      setError(
+        e instanceof Error && /reject|cancel|declin/i.test(e.message)
+          ? "Cancelled in the wallet."
+          : "The wallet did not sign.",
+      );
     } finally {
       setBusy(false);
     }
@@ -57,10 +61,26 @@ export function TonConnectPay({ intentId, label, network, className }: TonConnec
   return (
     <div className="flex w-full flex-col items-center gap-3">
       <button type="button" onClick={pay} disabled={busy} className={className}>
-        {busy ? "Waiting for the wallet…" : wallet ? label : "Connect wallet"}
+        {busy ? (
+          <>
+            <span className="status-dot" aria-hidden="true" />
+            Waiting for the wallet…
+          </>
+        ) : wallet ? (
+          label
+        ) : (
+          "Connect wallet"
+        )}
       </button>
-      <TonConnectButton />
-      {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+      {wallet ? (
+        <div className="flex items-center gap-3">
+          <span className="eyebrow">connected</span>
+          <TonConnectButton className="scale-90" />
+        </div>
+      ) : (
+        <p className="eyebrow text-center">Tonkeeper · MyTonWallet · @wallet</p>
+      )}
+      {error ? <p className="text-center text-sm text-danger">{error}</p> : null}
     </div>
   );
 }

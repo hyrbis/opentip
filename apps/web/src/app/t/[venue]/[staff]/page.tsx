@@ -24,6 +24,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return { title: `Tip ${target.staff.displayName} · ${target.venue.name}` };
 }
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("");
+}
+
 export default async function GuestTipPage({ params }: PageProps) {
   const { venue, staff } = await params;
   const target = await loadTarget(venue, staff);
@@ -45,16 +54,25 @@ export default async function GuestTipPage({ params }: PageProps) {
   const origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 px-4 py-10 font-sans">
-      <header className="flex flex-col gap-1 text-center">
-        <p className="text-sm text-zinc-500">{target.venue.name}</p>
-        <h1 className="text-4xl font-semibold tracking-tight">{target.staff.displayName}</h1>
-        {target.staff.role ? (
-          <p className="text-zinc-600 dark:text-zinc-400">{target.staff.role}</p>
-        ) : null}
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-7 px-4 pt-8 pb-10">
+      <header className="flex flex-col items-center gap-4 text-center">
+        <p className="eyebrow reveal" style={{ "--i": 0 } as React.CSSProperties}>
+          {target.venue.name}
+          {target.venue.city ? ` · ${target.venue.city}` : ""}
+        </p>
+        <div className="avatar reveal" style={{ "--i": 1 } as React.CSSProperties} aria-hidden="true">
+          {initials(target.staff.displayName)}
+        </div>
+        <div className="reveal flex flex-col gap-1" style={{ "--i": 2 } as React.CSSProperties}>
+          <h1 className="font-display text-[2.5rem] leading-none font-800 tracking-tight">
+            {target.staff.displayName}
+          </h1>
+          {target.staff.role ? <p className="text-fg-muted">{target.staff.role}</p> : null}
+        </div>
       </header>
+
       {options.length === 0 ? (
-        <p className="text-center text-zinc-600 dark:text-zinc-400">
+        <p className="card reveal p-6 text-center text-fg-muted" style={{ "--i": 3 } as React.CSSProperties}>
           This person has not linked a wallet yet.
         </p>
       ) : (
@@ -62,6 +80,11 @@ export default async function GuestTipPage({ params }: PageProps) {
           <TipForm venueSlug={venue} staffSlug={staff} options={options} />
         </GuestProviders>
       )}
+
+      <footer className="reveal mt-auto flex items-center justify-center gap-2 pt-4" style={{ "--i": 8 } as React.CSSProperties}>
+        <span className="status-dot" aria-hidden="true" />
+        <p className="eyebrow">Direct to wallet · no custody</p>
+      </footer>
     </main>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { toDataURL } from "qrcode";
 import { computeServiceFee, defaultFeePolicy, formatAmount, parseAmount, type ChainId } from "@opentip/core";
 import { TonConnectPay } from "./ton-connect-pay";
@@ -63,9 +63,7 @@ const VOLATILE_PRESETS = ["0.5", "1", "2", "5"];
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
 const POLL_INTERVAL_MS = 4000;
 
-const primaryButton =
-  "flex min-h-12 w-full items-center justify-center rounded-xl bg-zinc-900 px-4 text-base font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
-const textButton = "min-h-12 w-full text-sm text-zinc-500 underline-offset-4 hover:underline";
+const step = (i: number) => ({ "--i": i }) as CSSProperties;
 
 function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -74,7 +72,11 @@ function formatCountdown(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function CopyRow({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
+function shorten(address: string): string {
+  return address.length > 16 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address;
+}
+
+function CopyRow({ label, value, display, suffix }: { label: string; value: string; display?: string; suffix?: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -86,22 +88,22 @@ function CopyRow({ label, value, suffix }: { label: string; value: string; suffi
     }
   }
   return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-col">
-        <span className="text-xs text-zinc-500">{label}</span>
-        <code className="font-mono text-sm break-all">
-          {value}
+    <button
+      type="button"
+      onClick={copy}
+      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left transition-colors hover:bg-surface-strong"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="eyebrow">{label}</span>
+        <code className="mono-amount truncate text-base">
+          {display ?? value}
           {suffix ? ` ${suffix}` : ""}
         </code>
-      </div>
-      <button
-        type="button"
-        onClick={copy}
-        className="min-h-10 shrink-0 rounded-lg border border-zinc-200 px-3 text-sm dark:border-zinc-800"
-      >
+      </span>
+      <span className={`shrink-0 text-xs ${copied ? "text-accent" : "text-fg-muted"}`}>
         {copied ? "Copied" : "Copy"}
-      </button>
-    </div>
+      </span>
+    </button>
   );
 }
 
@@ -220,7 +222,11 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
         setPhase("pick");
         return;
       }
-      const qrDataUrl = await toDataURL(data.qrPayload, { width: 256, margin: 1 });
+      const qrDataUrl = await toDataURL(data.qrPayload, {
+        width: 512,
+        margin: 0,
+        color: { dark: "#07090e", light: "#ffffff" },
+      });
       setPayment({
         id: data.id,
         ...(data.uri ? { uri: data.uri } : {}),
@@ -244,86 +250,127 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
   }
 
   if (phase === "pay" && payment) {
+    const needsExact = !payment.uri || payment.exactAmount !== payment.amount;
     return (
-      <section className="flex flex-col items-center gap-5">
-        <p className="text-2xl font-semibold">
-          {payment.amount} {payment.symbol}
-        </p>
-        {payment.walletConnect ? (
-          <>
+      <section className="ticket reveal flex flex-col" style={step(0)} key="pay">
+        <div className="flex flex-col items-center gap-5 p-6 pb-7">
+          <div className="flex w-full items-start justify-between">
+            <div className="flex flex-col gap-1">
+              <span className="eyebrow">Tip</span>
+              <span className="mono-amount text-4xl">
+                {payment.amount} <span className="text-xl text-fg-muted">{payment.symbol}</span>
+              </span>
+            </div>
+            {payment.feeAmount ? (
+              <div className="flex flex-col items-end gap-1">
+                <span className="eyebrow">+ fee</span>
+                <span className="mono-amount text-lg text-fg-muted">{payment.feeAmount}</span>
+              </div>
+            ) : null}
+          </div>
+
+          {payment.walletConnect ? (
             <TonConnectPay
               intentId={payment.id}
               network={payment.walletConnect.network}
-              className={primaryButton}
+              className="btn-primary"
               label={
                 payment.feeAmount
                   ? `Pay ${payment.amount} + ${payment.feeAmount} ${payment.symbol}`
                   : `Pay ${payment.amount} ${payment.symbol}`
               }
             />
-            <p className="text-sm text-zinc-500">Or scan the QR with any TON wallet</p>
-          </>
-        ) : null}
-        <Image
-          unoptimized
-          src={payment.qrDataUrl}
-          alt="Payment QR code"
-          width={256}
-          height={256}
-          className="rounded-xl bg-white p-2"
-        />
-        {payment.uri ? (
-          <a href={payment.uri} className={primaryButton}>
-            Open wallet
-          </a>
-        ) : null}
-        {!payment.uri || payment.exactAmount !== payment.amount ? (
-          <div className="flex w-full flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-            <p className="text-sm text-zinc-500">
-              Send exactly this amount on {payment.chainName}. The last digits identify your tip.
-            </p>
-            <CopyRow label="Amount" value={payment.exactAmount} suffix={payment.symbol} />
-            <CopyRow label="Address" value={payment.recipient} />
+          ) : payment.uri ? (
+            <a href={payment.uri} className="btn-primary">
+              Open wallet
+            </a>
+          ) : null}
+        </div>
+
+        <div className="tear" aria-hidden="true" />
+
+        <div className="flex flex-col items-center gap-5 p-6 pt-7">
+          <p className="eyebrow">
+            {payment.walletConnect ? "or scan with any wallet" : `scan with a ${payment.chainName} wallet`}
+          </p>
+          <div className="qr-frame">
+            <Image
+              unoptimized
+              src={payment.qrDataUrl}
+              alt="Payment QR code"
+              width={208}
+              height={208}
+              className="block h-52 w-52"
+            />
           </div>
-        ) : null}
-        {payment.memo ? (
-          <div className="flex w-full flex-col items-center gap-1 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-            <code className="font-mono text-base break-all">{payment.memo}</code>
-            <p className="text-sm text-zinc-500">Keep the comment as is</p>
+          {payment.walletConnect && payment.uri ? (
+            <a href={payment.uri} className="btn-ghost">
+              Open wallet app
+            </a>
+          ) : null}
+          <div className="flex w-full flex-col rounded-2xl border border-line bg-black/30">
+            {needsExact ? (
+              <>
+                <p className="px-4 pt-3 text-sm text-fg-muted">
+                  Send exactly this amount on {payment.chainName}. The last digits identify your tip.
+                </p>
+                <CopyRow label="Amount" value={payment.exactAmount} suffix={payment.symbol} />
+              </>
+            ) : null}
+            <CopyRow label="Address" value={payment.recipient} display={shorten(payment.recipient)} />
+            {payment.memo ? <CopyRow label="Comment · keep as is" value={payment.memo} /> : null}
           </div>
-        ) : null}
-        <p className="text-sm text-zinc-500">
-          Expires in {formatCountdown(payment.expiresAt - now)}
-        </p>
-        <button type="button" onClick={reset} className={textButton}>
-          Start over
-        </button>
+          <div className="flex items-center gap-2 text-sm text-fg-muted">
+            <span className="status-dot" aria-hidden="true" />
+            Waiting for the chain · {formatCountdown(payment.expiresAt - now)}
+          </div>
+          <button type="button" onClick={reset} className="btn-text">
+            Start over
+          </button>
+        </div>
       </section>
     );
   }
 
   if (phase === "confirmed" && payment) {
     return (
-      <section className="flex flex-col items-center gap-4 text-center">
-        <svg
-          viewBox="0 0 24 24"
-          className="h-24 w-24 text-emerald-500"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <path d="m7.5 12.5 3 3 6-6.5" />
-        </svg>
-        <h2 className="text-2xl font-semibold">Tip received</h2>
-        <p className="text-lg">
-          {payment.amount} {payment.symbol}
-        </p>
-        <p className="text-zinc-600 dark:text-zinc-400">Thank you!</p>
-        <button type="button" onClick={reset} className={primaryButton}>
+      <section className="card flex flex-col items-center gap-5 p-8 text-center" key="confirmed">
+        <div className="relative grid h-28 w-28 place-items-center">
+          <span
+            className="absolute inset-0 rounded-full border border-accent/60"
+            style={{ animation: "pulse-ring 1.8s ease-out infinite" }}
+            aria-hidden="true"
+          />
+          <span
+            className="absolute inset-0 rounded-full border border-accent/40"
+            style={{ animation: "pulse-ring 1.8s ease-out 0.6s infinite" }}
+            aria-hidden="true"
+          />
+          <svg
+            viewBox="0 0 24 24"
+            className="relative h-28 w-28 text-accent"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" style={{ strokeDasharray: 63, strokeDashoffset: 63, animation: "draw 0.7s ease-out forwards" }} />
+            <path
+              d="m7.5 12.5 3 3 6-6.5"
+              style={{ strokeDasharray: 14, strokeDashoffset: 14, animation: "draw 0.4s ease-out 0.55s forwards" }}
+            />
+          </svg>
+        </div>
+        <div className="reveal flex flex-col gap-2" style={step(4)}>
+          <h2 className="font-display text-3xl font-800 tracking-tight">Tip received</h2>
+          <p className="mono-amount text-2xl">
+            {payment.amount} <span className="text-base text-fg-muted">{payment.symbol}</span>
+          </p>
+          <p className="text-fg-muted">Straight to their wallet. Thank you!</p>
+        </div>
+        <button type="button" onClick={reset} className="btn-ghost reveal" style={step(6)}>
           Tip again
         </button>
       </section>
@@ -332,9 +379,10 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
 
   if (phase === "expired") {
     return (
-      <section className="flex flex-col items-center gap-4 text-center">
-        <h2 className="text-xl font-semibold">This request expired</h2>
-        <button type="button" onClick={reset} className={primaryButton}>
+      <section className="card reveal flex flex-col items-center gap-4 p-8 text-center" key="expired">
+        <h2 className="font-display text-2xl font-700">This request expired</h2>
+        <p className="text-fg-muted">Nothing was charged. Start again when you are ready.</p>
+        <button type="button" onClick={reset} className="btn-primary">
           Try again
         </button>
       </section>
@@ -343,111 +391,95 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
 
   const creating = phase === "creating";
   const label = creating
-    ? "Creating…"
-    : ["Tip", trimmedAmount, option.symbol].filter(Boolean).join(" ");
+    ? "Preparing…"
+    : amountValid
+      ? `Tip ${trimmedAmount} ${option.symbol}`
+      : "Pick an amount";
 
   return (
-    <section className="flex flex-col gap-5">
+    <section className="card flex flex-col gap-5 p-5" key="pick">
       {options.length > 1 ? (
-        <div
-          role="radiogroup"
-          aria-label="Asset"
-          className="flex rounded-xl border border-zinc-200 p-1 dark:border-zinc-800"
-        >
-          {options.map((o, index) => {
-            const selected = index === optionIndex;
-            return (
-              <button
-                key={`${o.chain}:${o.symbol}`}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={creating}
-                onClick={() => selectOption(index)}
-                className={`min-h-12 flex-1 rounded-lg text-base font-medium transition-colors ${
-                  selected
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
-                }`}
-              >
-                {o.symbol}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      <div className="grid grid-cols-4 gap-2">
-        {presets.map((preset) => {
-          const selected = preset === trimmedAmount;
-          return (
+        <div role="radiogroup" aria-label="Asset" className="reveal grid grid-cols-2 gap-2" style={step(3)}>
+          {options.map((o, index) => (
             <button
-              key={preset}
+              key={`${o.chain}:${o.symbol}`}
               type="button"
+              role="radio"
+              aria-checked={index === optionIndex}
               disabled={creating}
-              onClick={() => {
-                setAmount(preset);
-                setError(null);
-              }}
-              className={`min-h-12 rounded-xl border text-base font-medium transition-colors ${
-                selected
-                  ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-                  : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
-              }`}
+              onClick={() => selectOption(index)}
+              className="chip"
             >
-              {preset}
+              {o.symbol}
             </button>
-          );
-        })}
+          ))}
+        </div>
+      ) : (
+        <p className="eyebrow reveal" style={step(3)}>
+          Pay in {option.symbol}
+        </p>
+      )}
+
+      <div className="reveal grid grid-cols-4 gap-2" style={step(4)}>
+        {presets.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            aria-pressed={preset === trimmedAmount}
+            disabled={creating}
+            onClick={() => {
+              setAmount(preset);
+              setError(null);
+            }}
+            className="chip"
+          >
+            {preset}
+          </button>
+        ))}
       </div>
 
-      <label className="flex flex-col gap-2">
-        <span className="text-sm text-zinc-500">Custom amount, {option.symbol}</span>
+      <label className="field reveal" style={step(5)}>
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
           placeholder="0.00"
+          aria-label={`Custom amount, ${option.symbol}`}
           value={amount}
           disabled={creating}
           onChange={(e) => {
             setAmount(e.target.value.replace(",", "."));
             setError(null);
           }}
-          className="min-h-12 rounded-xl border border-zinc-200 bg-transparent px-4 text-lg outline-none focus:border-zinc-900 dark:border-zinc-800 dark:focus:border-zinc-100"
         />
+        <span className="font-display text-lg font-700 text-fg-muted">{option.symbol}</span>
       </label>
 
       {option.feeAvailable ? (
-        <label className="flex items-start gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+        <label className="reveal flex cursor-pointer items-center gap-3 rounded-2xl border border-line px-4 py-3" style={step(6)}>
           <input
             type="checkbox"
             checked={feeOn}
             disabled={creating}
             onChange={(e) => setFeeOn(e.target.checked)}
-            className="mt-1 h-5 w-5 accent-zinc-900 dark:accent-zinc-100"
+            className="peer sr-only"
           />
-          <span className="flex flex-col gap-1">
+          <span className="switch" aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-base">
-              Add service fee{feePreview ? ` ${feePreview} ${option.symbol}` : ""}
+              Add service fee
+              {feePreview ? <span className="mono-amount text-fg-muted"> · {feePreview} {option.symbol}</span> : null}
             </span>
-            <span className="text-sm text-zinc-500">
-              Keeps OpenTip free for staff. The whole tip goes to them.
-            </span>
+            <span className="text-sm text-fg-muted">Keeps OpenTip free for staff. The whole tip goes to them.</span>
           </span>
         </label>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={submit}
-          disabled={creating || !amountValid}
-          className={primaryButton}
-        >
+      <div className="reveal flex flex-col gap-2" style={step(7)}>
+        <button type="button" onClick={submit} disabled={creating || !amountValid} className="btn-primary">
           {label}
         </button>
-        {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+        {error ? <p className="text-center text-sm text-danger">{error}</p> : null}
       </div>
     </section>
   );
