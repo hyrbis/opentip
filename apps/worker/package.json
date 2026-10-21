@@ -1,0 +1,25 @@
+{
+  "name": "@opentip/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"(worker) no linter configured yet\"",
+    "test": "vitest run",
+    "build": "echo \"(worker) runs from source with tsx\""
+  },
+  "dependencies": {
+    "@opentip/chains": "workspace:*",
+    "@opentip/core": "workspace:*",
+    "@opentip/db": "workspace:*",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

@@ -49,6 +49,15 @@ export function feeMemo(intent: PaymentIntent): string {
   return `otp-fee:${intent.id}`;
 }
 
+/** Reads the intent id from a fee memo (`otp-fee:<id>`), or null. */
+export function parseFeeMemo(memo: string | null | undefined): string | null {
+  if (!memo) return null;
+  const trimmed = memo.trim();
+  if (!trimmed.startsWith("otp-fee:")) return null;
+  const id = trimmed.slice(8);
+  return INTENT_ID_PATTERN.test(id) ? id : null;
+}
+
 export function parseIntentMemo(memo: string | null | undefined): string | null {
   if (!memo) return null;
   const trimmed = memo.trim();

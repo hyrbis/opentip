@@ -36,6 +36,7 @@ pnpm --filter @opentip/web dev  # http://localhost:3000
 ## Layout
 
 - `apps/web` — Next.js 16 (App Router, Tailwind 4).
+- `apps/worker` — sweep loop that confirms payments (ADR 0008). The web app never calls an indexer.
 - `packages/core` — pure domain logic, vitest.
 - `packages/chains` — `ChainAdapter`, registry, adapters: TON, Tron (USDT), Base (USDC, EVM factory), Solana (Solana Pay).
 - `packages/db` — Drizzle schema for Postgres.

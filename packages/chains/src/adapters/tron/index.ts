@@ -1,6 +1,6 @@
 import bs58 from "bs58";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { tagAmount, type Asset, type PaymentIntent } from "@opentip/core";
+import { matchTransfers, tagAmount, type Asset, type IncomingTransfer, type PaymentIntent } from "@opentip/core";
 import type { ChainAdapter, PaymentCheck, PaymentRequest, VerifyContext } from "../../adapter";
 
 /** Tether USD TRC-20 contract on Tron mainnet. */
@@ -64,30 +64,52 @@ interface TronGridTrc20 {
   }>;
 }
 
-async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
+/** Confirmed TRC-20 transfers of one token to one account, from TronGrid. */
+async function listIncoming(recipient: string, asset: Asset, ctx: VerifyContext): Promise<IncomingTransfer[]> {
   const base = ctx.network === "testnet" ? "https://nile.trongrid.io" : "https://api.trongrid.io";
-  const exactMinor = exactAmount(intent);
-  const contract = intent.money.asset.contract;
+  const contract = asset.contract;
+  if (!contract) throw new Error("Native TRX is not supported");
   const url =
-    `${base}/v1/accounts/${intent.recipient}/transactions/trc20` +
-    `?only_to=true&only_confirmed=true&limit=50&min_timestamp=${ctx.since.getTime()}` +
+    `${base}/v1/accounts/${recipient}/transactions/trc20` +
+    `?only_to=true&only_confirmed=true&limit=100&min_timestamp=${ctx.since.getTime()}` +
     `&contract_address=${contract}`;
   const headers: Record<string, string> = ctx.apiKey ? { "TRON-PRO-API-KEY": ctx.apiKey } : {};
 
   const res = await ctx.fetch(url, { headers });
-  if (!res.ok) return { status: "failed", reason: `trongrid ${res.status}` };
+  if (!res.ok) throw new Error(`trongrid ${res.status}`);
   const body = (await res.json()) as TronGridTrc20;
 
+  const out: IncomingTransfer[] = [];
   for (const tx of body.data) {
     if (tx.type !== "Transfer") continue;
-    if (tx.to !== intent.recipient) continue;
+    if (tx.to !== recipient) continue;
     if (tx.token_info.address !== contract) continue;
-    // Exact match: the tag in the last digits identifies the intent.
-    const observed = BigInt(tx.value);
-    if (observed !== exactMinor) continue;
-    return { status: "confirmed", txHash: tx.transaction_id, observedMinor: observed, sender: tx.from };
+    out.push({
+      txHash: tx.transaction_id,
+      amountMinor: BigInt(tx.value),
+      sender: tx.from,
+      timestamp: new Date(tx.block_timestamp),
+    });
   }
-  return { status: "pending" };
+  return out;
+}
+
+/** One-intent check on top of `listIncoming`. The tag in the last digits identifies the intent. */
+async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
+  let transfers: IncomingTransfer[];
+  try {
+    transfers = await listIncoming(intent.recipient, intent.money.asset, ctx);
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+  const hit = matchTransfers([intent], transfers).matched[0];
+  if (!hit) return { status: "pending" };
+  return {
+    status: "confirmed",
+    txHash: hit.transfer.txHash,
+    observedMinor: hit.transfer.amountMinor,
+    ...(hit.transfer.sender ? { sender: hit.transfer.sender } : {}),
+  };
 }
 
 export const tronAdapter: ChainAdapter = {
@@ -99,5 +121,6 @@ export const tronAdapter: ChainAdapter = {
   validateAddress,
   normalizeAddress,
   buildPaymentRequest,
+  listIncoming,
   verifyPayment,
 };

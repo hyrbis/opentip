@@ -1,5 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
-import type { IntentStatus } from "@opentip/core";
+import { and, asc, count, eq, isNull, lt } from "drizzle-orm";
+import { getAdapter } from "@opentip/chains";
+import { shortId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
 import { paymentIntents, staff, tips, venues, wallets } from "./schema";
 
@@ -78,4 +79,107 @@ export async function insertTipIfAbsent(db: Db, row: NewTipRow): Promise<boolean
     .onConflictDoNothing({ target: [tips.chain, tips.txHash] })
     .returning({ id: tips.id });
   return inserted.length > 0;
+}
+
+/** Converts a stored intent into the domain object the adapters work with. */
+export function toPaymentIntent(row: IntentRow): PaymentIntent {
+  const asset = getAdapter(row.chain).assets.find(
+    (a) => a.symbol === row.assetSymbol && (a.contract ?? null) === (row.assetContract ?? null),
+  );
+  if (!asset) throw new Error(`Unknown asset ${row.chain}/${row.assetSymbol}`);
+  return {
+    id: row.id,
+    venueId: row.venueId,
+    staffId: row.staffId,
+    recipient: row.recipient,
+    money: { asset, minor: row.amountMinor },
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt,
+    status: row.status,
+    ...(row.tag !== null ? { tag: row.tag } : {}),
+    ...(row.reference !== null ? { reference: row.reference } : {}),
+    ...(row.feeMinor > 0n ? { feeMinor: row.feeMinor } : {}),
+  };
+}
+
+/** All intents still waiting for a payment, oldest first. */
+export async function listPendingIntents(db: Db): Promise<IntentRow[]> {
+  return db
+    .select()
+    .from(paymentIntents)
+    .where(eq(paymentIntents.status, "pending"))
+    .orderBy(asc(paymentIntents.createdAt));
+}
+
+/** Marks pending intents past their deadline as expired. Returns how many rows changed. */
+export async function expireIntents(db: Db, now: Date): Promise<number> {
+  const rows = await db
+    .update(paymentIntents)
+    .set({ status: "expired" })
+    .where(and(eq(paymentIntents.status, "pending"), lt(paymentIntents.expiresAt, now)))
+    .returning({ id: paymentIntents.id });
+  return rows.length;
+}
+
+/** Pending intents for one recipient. Caps abuse of the tag space (ADR 0008). */
+export async function countOpenIntents(db: Db, recipient: string): Promise<number> {
+  const rows = await db
+    .select({ n: count() })
+    .from(paymentIntents)
+    .where(and(eq(paymentIntents.recipient, recipient), eq(paymentIntents.status, "pending")));
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** Writes the tip for a matched transfer and closes the intent. Idempotent per (chain, tx hash). */
+export async function confirmIntent(
+  db: Db,
+  row: IntentRow,
+  transfer: { txHash: string; amountMinor: bigint; sender?: string },
+): Promise<boolean> {
+  const inserted = await insertTipIfAbsent(db, {
+    id: shortId(),
+    intentId: row.id,
+    staffId: row.staffId,
+    venueId: row.venueId,
+    chain: row.chain,
+    assetSymbol: row.assetSymbol,
+    decimals: row.decimals,
+    amountMinor: transfer.amountMinor,
+    txHash: transfer.txHash,
+    sender: transfer.sender ?? null,
+    unmatched: false,
+  });
+  await markIntent(db, row.id, "confirmed");
+  return inserted;
+}
+
+/** Records a transfer that names an intent but arrived after it closed. */
+export async function recordLateTip(
+  db: Db,
+  row: IntentRow,
+  transfer: { txHash: string; amountMinor: bigint; sender?: string },
+): Promise<boolean> {
+  return insertTipIfAbsent(db, {
+    id: shortId(),
+    intentId: row.id,
+    staffId: row.staffId,
+    venueId: row.venueId,
+    chain: row.chain,
+    assetSymbol: row.assetSymbol,
+    decimals: row.decimals,
+    amountMinor: transfer.amountMinor,
+    txHash: transfer.txHash,
+    sender: transfer.sender ?? null,
+    unmatched: true,
+  });
+}
+
+/** Stores the service fee seen in the treasury for the tip of one intent. */
+export async function recordFee(db: Db, intentId: string, feeMinor: bigint): Promise<boolean> {
+  const rows = await db
+    .update(tips)
+    .set({ feeMinor })
+    .where(and(eq(tips.intentId, intentId), eq(tips.feeMinor, 0n)))
+    .returning({ id: tips.id });
+  return rows.length > 0;
 }

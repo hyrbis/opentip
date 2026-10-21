@@ -9,14 +9,19 @@ import {
   pickFreeTag,
   type ChainId,
 } from "@opentip/core";
-import { findStaffForGuest, insertIntent, listOpenTags } from "@opentip/db";
+import { countOpenIntents, findStaffForGuest, insertIntent, listOpenTags } from "@opentip/db";
 import { getDb } from "@/lib/db";
+import { allow, clientKey } from "@/lib/rate-limit";
 import { chainNetwork, payableAssets, treasuryFor } from "@/lib/treasury";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
+/** Intents one client may open per minute. A guest needs one or two. */
+const PER_CLIENT = { windowMs: 60_000, max: 10 };
+/** Open intents one wallet may have. The amount-tag space is 999 per wallet and asset (ADR 0008). */
+const MAX_OPEN_PER_RECIPIENT = 100;
 
 interface CreateIntentBody {
   venue: string;
@@ -52,6 +57,9 @@ function parseBody(body: unknown): CreateIntentBody | null {
 
 export async function POST(request: Request) {
   try {
+    if (!allow(clientKey(request), PER_CLIENT)) {
+      return NextResponse.json({ error: "too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
+    }
     let raw: unknown;
     try {
       raw = await request.json();
@@ -71,6 +79,10 @@ export async function POST(request: Request) {
     const adapter = getAdapter(body.chain);
     const asset = payableAssets(adapter).find((a) => a.symbol === body.symbol);
     if (!asset) return badRequest("unknown asset");
+
+    if ((await countOpenIntents(db, wallet.address)) >= MAX_OPEN_PER_RECIPIENT) {
+      return NextResponse.json({ error: "too many open payments for this person, try again in a few minutes" }, { status: 429 });
+    }
 
     let money;
     try {

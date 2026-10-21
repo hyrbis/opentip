@@ -4,12 +4,13 @@
 
 ```
 apps/web            Next.js app: guest flow, staff dashboard, venue admin, TMA shell
+apps/worker         Sweep loop: watches wallets through indexers, confirms intents, records fees
 packages/core       Domain model. No I/O, no framework. Fully unit-tested.
 packages/chains     ChainAdapter interface + one adapter per chain family.
 packages/db         Drizzle schema and migrations (Postgres).
 ```
 
-Dependency direction: `web -> chains -> core`, `web -> db -> core`.
+Dependency direction: `web, worker -> db -> chains -> core`.
 `core` depends on nothing.
 
 ## Domain model
@@ -33,14 +34,18 @@ guest opens /t/<venue>/<staff>
   -> picks asset + amount
   -> POST /api/intents            creates PaymentIntent (status: pending)
   -> adapter.buildPaymentRequest  returns deep link + QR payload
-  -> guest pays from own wallet
-  -> page polls GET /api/intents/<id>
-  -> server calls adapter.verifyPayment, which queries a public indexer
+  -> guest pays from own wallet (deep link, QR, or TON Connect with tip + fee)
+  -> page polls GET /api/intents/<id>, which reads the database only
+  -> worker sweeps every few seconds: adapter.listIncoming per wallet,
+     core.matchTransfers pairs transfers with intents
   -> on match: Tip is written, intent -> confirmed, page shows "received"
   -> on expiry without match: intent -> expired
+  -> fee transfers to the treasury (`otp-fee:<id>`) are attached to the tip
 ```
 
-The server never signs anything. Confirmation is read-only.
+The server never signs anything. Confirmation is read-only. See
+[ADR 0007](docs/adr/0007-guest-paid-service-fee.md) for the fee and
+[ADR 0008](docs/adr/0008-verification-worker.md) for the worker.
 
 ## How a payment is matched to an intent
 

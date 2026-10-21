@@ -1,6 +1,13 @@
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { tagAmount, type Asset, type ChainId, type PaymentIntent } from "@opentip/core";
+import {
+  matchTransfers,
+  tagAmount,
+  type Asset,
+  type ChainId,
+  type IncomingTransfer,
+  type PaymentIntent,
+} from "@opentip/core";
 import type { ChainAdapter, PaymentCheck, PaymentRequest, VerifyContext } from "../../adapter";
 
 /** One EVM network. Each network gets its own adapter from `createEvmAdapter`. */
@@ -92,44 +99,59 @@ export function createEvmAdapter(network: EvmNetwork): ChainAdapter {
     return { uri, qrPayload: uri, exactMinor };
   }
 
+  /** ERC-20 Transfer logs to one recipient inside a lookback window sized from `ctx.since`. */
+  async function listIncoming(recipient: string, asset: Asset, ctx: VerifyContext): Promise<IncomingTransfer[]> {
+    if (asset.contract === undefined) throw new Error("Native transfers are not supported");
+    const token = asset.contract.toLowerCase();
+    const url = ctx.rpcUrl ?? network.defaultRpcUrl;
+
+    const latest = BigInt(await rpc<string>(ctx, url, "eth_blockNumber", []));
+    let lookback = BigInt(
+      Math.ceil((Date.now() - ctx.since.getTime()) / network.blockTimeMs) + LOOKBACK_MARGIN,
+    );
+    if (lookback < MIN_LOOKBACK) lookback = MIN_LOOKBACK;
+    if (lookback > MAX_LOOKBACK) lookback = MAX_LOOKBACK;
+    const fromBlock = latest > lookback ? latest - lookback : 0n;
+
+    const logs = await rpc<RpcLog[]>(ctx, url, "eth_getLogs", [
+      {
+        fromBlock: toHex(fromBlock),
+        toBlock: "latest",
+        address: token,
+        topics: [TRANSFER_TOPIC, null, topicAddress(recipient)],
+      },
+    ]);
+
+    const out: IncomingTransfer[] = [];
+    for (const log of logs) {
+      if (log.removed === true) continue;
+      const from = log.topics[1];
+      out.push({
+        txHash: log.transactionHash,
+        amountMinor: BigInt(log.data),
+        ...(from ? { sender: toChecksum(`0x${from.slice(-40)}`) } : {}),
+      });
+    }
+    return out;
+  }
+
+  /** One-intent check on top of `listIncoming`. The tag in the last digits identifies the intent. */
   async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
+    let transfers: IncomingTransfer[];
     try {
-      const { exactMinor } = buildPaymentRequest(intent);
-      const token = intent.money.asset.contract!.toLowerCase();
-      const url = ctx.rpcUrl ?? network.defaultRpcUrl;
-
-      const latest = BigInt(await rpc<string>(ctx, url, "eth_blockNumber", []));
-      let lookback = BigInt(
-        Math.ceil((Date.now() - ctx.since.getTime()) / network.blockTimeMs) + LOOKBACK_MARGIN,
-      );
-      if (lookback < MIN_LOOKBACK) lookback = MIN_LOOKBACK;
-      if (lookback > MAX_LOOKBACK) lookback = MAX_LOOKBACK;
-      const fromBlock = latest > lookback ? latest - lookback : 0n;
-
-      const logs = await rpc<RpcLog[]>(ctx, url, "eth_getLogs", [
-        {
-          fromBlock: toHex(fromBlock),
-          toBlock: "latest",
-          address: token,
-          topics: [TRANSFER_TOPIC, null, topicAddress(intent.recipient)],
-        },
-      ]);
-
-      for (const log of logs) {
-        if (log.removed === true) continue;
-        if (BigInt(log.data) !== exactMinor) continue;
-        const from = log.topics[1];
-        return {
-          status: "confirmed",
-          txHash: log.transactionHash,
-          observedMinor: exactMinor,
-          ...(from ? { sender: toChecksum(`0x${from.slice(-40)}`) } : {}),
-        };
-      }
-      return { status: "pending" };
+      buildPaymentRequest(intent); // validates the tag
+      transfers = await listIncoming(intent.recipient, intent.money.asset, ctx);
     } catch (error) {
       return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
     }
+    const hit = matchTransfers([intent], transfers).matched[0];
+    if (!hit) return { status: "pending" };
+    return {
+      status: "confirmed",
+      txHash: hit.transfer.txHash,
+      observedMinor: hit.transfer.amountMinor,
+      ...(hit.transfer.sender ? { sender: hit.transfer.sender } : {}),
+    };
   }
 
   return {
@@ -141,6 +163,7 @@ export function createEvmAdapter(network: EvmNetwork): ChainAdapter {
     validateAddress,
     normalizeAddress,
     buildPaymentRequest,
+    listIncoming,
     verifyPayment,
   };
 }

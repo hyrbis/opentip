@@ -24,8 +24,10 @@ straight to that person's own wallet. OpenTip never holds the money.
    and an amount, pays from their wallet. The page waits for the on-chain
    confirmation and shows "received".
 
-The server only stores profiles, wallet addresses and payment intents. It
-watches public indexers to confirm payments. It has no keys and no balances.
+The server only stores profiles, wallet addresses and payment intents. A
+worker watches public indexers to confirm payments. It has no keys and no
+balances. OpenTip earns an optional service fee the guest adds on top of the
+tip; the staff member always receives the full tip.
 
 ## Chains
 
@@ -46,6 +48,8 @@ payment through an indexer.
 
 - `apps/web` — Next.js 16, React 19, Tailwind 4. Guest pages, staff dashboard,
   venue admin and the Telegram Mini App shell.
+- `apps/worker` — one process that watches wallets through public indexers,
+  confirms payments and records service fees.
 - `packages/core` — domain model: money, payment intents, tip splitting. Pure
   TypeScript, no framework.
 - `packages/chains` — `ChainAdapter` interface, registry and adapters.
@@ -58,7 +62,7 @@ pnpm install
 cp .env.example .env   # set DATABASE_URL and SEED_TON_ADDRESS
 pnpm db:migrate        # create tables
 pnpm db:seed           # demo venue and staff, prints the guest URL
-pnpm dev               # web app on http://localhost:3000
+pnpm dev               # web app on http://localhost:3000 plus the worker
 pnpm check             # typecheck + lint + tests
 ```
 

@@ -1,4 +1,4 @@
-import type { Asset, ChainFamily, ChainId, PaymentIntent } from "@opentip/core";
+import type { Asset, ChainFamily, ChainId, IncomingTransfer, PaymentIntent } from "@opentip/core";
 
 /** What the guest page needs to render a payment: a deep link and a QR payload. */
 export interface PaymentRequest {
@@ -73,5 +73,12 @@ export interface ChainAdapter {
    * connected wallet. Only chains whose wallets sign several messages at once implement it.
    */
   buildWalletTransaction?(intent: PaymentIntent, ctx: BuildContext): Promise<WalletTransaction>;
+  /**
+   * Lists confirmed incoming transfers of one asset to one recipient since `ctx.since`,
+   * newest first. One call serves every open intent of that wallet (ADR 0008).
+   * Throws when the indexer fails. Chains that match by a per-intent reference
+   * (Solana Pay) do not implement it and are verified one intent at a time.
+   */
+  listIncoming?(recipient: string, asset: Asset, ctx: VerifyContext): Promise<IncomingTransfer[]>;
   verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck>;
 }

@@ -1,5 +1,12 @@
 import { Address, beginCell, type Cell } from "@ton/core";
-import { feeMemo, intentMemo, isAtLeast, type Asset, type PaymentIntent } from "@opentip/core";
+import {
+  feeMemo,
+  intentMemo,
+  matchTransfers,
+  type Asset,
+  type IncomingTransfer,
+  type PaymentIntent,
+} from "@opentip/core";
 import type {
   BuildContext,
   ChainAdapter,
@@ -152,21 +159,20 @@ interface TonApiEvents {
   }>;
 }
 
-async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
+/** Incoming transfers of one asset to one account, read from TonAPI account events. */
+async function listIncoming(recipient: string, asset: Asset, ctx: VerifyContext): Promise<IncomingTransfer[]> {
   const base = tonApiBase(ctx.network);
-  const account = Address.parse(intent.recipient).toRawString();
+  const account = Address.parse(recipient).toRawString();
   const startDate = Math.floor(ctx.since.getTime() / 1000);
-  const url = `${base}/v2/accounts/${account}/events?limit=50&start_date=${startDate}`;
+  const url = `${base}/v2/accounts/${account}/events?limit=100&start_date=${startDate}`;
   const headers: Record<string, string> = ctx.apiKey ? { Authorization: `Bearer ${ctx.apiKey}` } : {};
 
   const res = await ctx.fetch(url, { headers });
-  if (!res.ok) return { status: "failed", reason: `tonapi ${res.status}` };
+  if (!res.ok) throw new Error(`tonapi ${res.status}`);
   const data = (await res.json()) as TonApiEvents;
 
-  const memo = intentMemo(intent);
-  const wantJetton = intent.money.asset.contract
-    ? Address.parse(intent.money.asset.contract).toRawString()
-    : null;
+  const wantJetton = asset.contract ? Address.parse(asset.contract).toRawString() : null;
+  const out: IncomingTransfer[] = [];
 
   for (const event of data.events) {
     if (event.in_progress) continue;
@@ -175,33 +181,49 @@ async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise
 
       if (wantJetton && action.type === "JettonTransfer" && action.JettonTransfer) {
         const t = action.JettonTransfer;
-        if (t.comment !== memo) continue;
         if (Address.parse(t.jetton.address).toRawString() !== wantJetton) continue;
-        const observed = { asset: intent.money.asset, minor: BigInt(t.amount) };
-        if (!isAtLeast(observed, intent.money)) continue;
-        return {
-          status: "confirmed",
+        if (t.recipient && Address.parse(t.recipient.address).toRawString() !== account) continue;
+        out.push({
           txHash: event.event_id,
-          observedMinor: observed.minor,
+          amountMinor: BigInt(t.amount),
+          timestamp: new Date(event.timestamp * 1000),
+          ...(t.comment !== undefined ? { memo: t.comment } : {}),
           ...(t.sender ? { sender: t.sender.address } : {}),
-        };
+        });
       }
 
       if (!wantJetton && action.type === "TonTransfer" && action.TonTransfer) {
         const t = action.TonTransfer;
-        if (t.comment !== memo) continue;
-        const observed = { asset: intent.money.asset, minor: BigInt(t.amount) };
-        if (!isAtLeast(observed, intent.money)) continue;
-        return {
-          status: "confirmed",
+        if (Address.parse(t.recipient.address).toRawString() !== account) continue;
+        out.push({
           txHash: event.event_id,
-          observedMinor: observed.minor,
+          amountMinor: BigInt(t.amount),
+          timestamp: new Date(event.timestamp * 1000),
           sender: t.sender.address,
-        };
+          ...(t.comment !== undefined ? { memo: t.comment } : {}),
+        });
       }
     }
   }
-  return { status: "pending" };
+  return out;
+}
+
+/** One-intent check on top of `listIncoming`. Kept for tests and ad-hoc use. */
+async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
+  let transfers: IncomingTransfer[];
+  try {
+    transfers = await listIncoming(intent.recipient, intent.money.asset, ctx);
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+  const hit = matchTransfers([intent], transfers).matched[0];
+  if (!hit) return { status: "pending" };
+  return {
+    status: "confirmed",
+    txHash: hit.transfer.txHash,
+    observedMinor: hit.transfer.amountMinor,
+    ...(hit.transfer.sender ? { sender: hit.transfer.sender } : {}),
+  };
 }
 
 export const tonAdapter: ChainAdapter = {
@@ -221,5 +243,6 @@ export const tonAdapter: ChainAdapter = {
   normalizeAddress: toUserFriendly,
   buildPaymentRequest,
   buildWalletTransaction,
+  listIncoming,
   verifyPayment,
 };

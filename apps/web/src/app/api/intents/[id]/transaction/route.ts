@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAdapter } from "@opentip/chains";
 import { INTENT_ID_PATTERN } from "@opentip/core";
-import { findIntent } from "@opentip/db";
+import { findIntent, toPaymentIntent } from "@opentip/db";
 import { getDb } from "@/lib/db";
 import { buildContext } from "@/lib/treasury";
-import { toPaymentIntent } from "@/lib/verify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
