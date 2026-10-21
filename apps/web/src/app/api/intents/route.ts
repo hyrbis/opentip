@@ -11,7 +11,7 @@ import {
 } from "@opentip/core";
 import { findStaffForGuest, insertIntent, listOpenTags } from "@opentip/db";
 import { getDb } from "@/lib/db";
-import { chainNetwork, treasuryFor } from "@/lib/treasury";
+import { chainNetwork, payableAssets, treasuryFor } from "@/lib/treasury";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (!wallet) return badRequest("no wallet for chain");
 
     const adapter = getAdapter(body.chain);
-    const asset = adapter.assets.find((a) => a.symbol === body.symbol);
+    const asset = payableAssets(adapter).find((a) => a.symbol === body.symbol);
     if (!asset) return badRequest("unknown asset");
 
     let money;

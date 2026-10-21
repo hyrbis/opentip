@@ -1,5 +1,5 @@
-import type { BuildContext } from "@opentip/chains";
-import type { ChainId } from "@opentip/core";
+import type { BuildContext, ChainAdapter } from "@opentip/chains";
+import type { Asset, ChainId } from "@opentip/core";
 
 const TREASURY_ENV: Partial<Record<ChainId, string>> = {
   ton: "TREASURY_TON",
@@ -20,6 +20,15 @@ export function chainNetwork(chain: ChainId): "mainnet" | "testnet" {
     solana: process.env.SOLANA_NETWORK,
   }[chain as "ton" | "tron" | "solana"];
   return flag === "testnet" ? "testnet" : "mainnet";
+}
+
+/**
+ * Assets a guest can pick on this chain. Token contracts in the adapters are mainnet
+ * addresses, so on a testnet only the native coin is offered.
+ */
+export function payableAssets(adapter: ChainAdapter): readonly Asset[] {
+  if (chainNetwork(adapter.chain) === "mainnet") return adapter.assets;
+  return adapter.assets.filter((a) => a.contract === undefined);
 }
 
 /** Server-side settings for building a wallet transaction. Keys never reach the client. */

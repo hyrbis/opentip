@@ -4,7 +4,7 @@ import { cache } from "react";
 import { getAdapter } from "@opentip/chains";
 import { findStaffForGuest } from "@opentip/db";
 import { getDb } from "@/lib/db";
-import { treasuryFor } from "@/lib/treasury";
+import { payableAssets, treasuryFor } from "@/lib/treasury";
 import { GuestProviders } from "./providers";
 import { TipForm, type TipOption } from "./tip-form";
 
@@ -33,7 +33,7 @@ export default async function GuestTipPage({ params }: PageProps) {
     const adapter = getAdapter(wallet.chain);
     // The service fee needs a treasury on the chain and a wallet that signs several messages at once.
     const feeAvailable = treasuryFor(wallet.chain) !== undefined && adapter.buildWalletTransaction !== undefined;
-    return adapter.assets.map((asset) => ({
+    return payableAssets(adapter).map((asset) => ({
       chain: asset.chain,
       symbol: asset.symbol,
       decimals: asset.decimals,
