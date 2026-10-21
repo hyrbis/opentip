@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -74,6 +75,8 @@ export const paymentIntents = pgTable(
     reference: text("reference"),
     /** Amount tag (1..999) on chains without a memo; null otherwise. */
     tag: integer("tag"),
+    /** Service fee the guest agreed to pay on top, minor units. 0 when switched off or unsupported. */
+    feeMinor: bigint("fee_minor", { mode: "bigint" }).notNull().default(sql`0`),
     status: intentStatusEnum("status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -97,6 +100,8 @@ export const tips = pgTable(
     amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
     txHash: text("tx_hash").notNull(),
     sender: text("sender"),
+    /** Service fee observed in the same transaction, minor units. */
+    feeMinor: bigint("fee_minor", { mode: "bigint" }).notNull().default(sql`0`),
     /** True when a payment arrived without a matching intent (late or manual). */
     unmatched: boolean("unmatched").notNull().default(false),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),

@@ -15,6 +15,13 @@
       "when": 1792536611471,
       "tag": "0001_intent_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792590124913,
+      "tag": "0002_fee_minor",
+      "breakpoints": true
     }
   ]
 }

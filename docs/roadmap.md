@@ -17,6 +17,8 @@
 
 - [x] Tron adapter (USDT TRC-20) — biggest stablecoin audience
 - [x] EVM adapter (Base USDC) and Solana adapter (Solana Pay)
+- [ ] Service fee paid by the guest (ADR 0007): TON Connect multi-message, Solana Pay transaction request
+- [ ] Verification worker on pg-boss (ADR 0008), rate limit on intents
 - [ ] Polygon and Arbitrum through `createEvmAdapter`
 - [ ] Team pool: tip "the whole team", split by shift weights
 - [ ] Guest review together with the tip (1–5 stars + text)
