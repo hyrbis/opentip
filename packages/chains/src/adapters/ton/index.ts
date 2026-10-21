@@ -1,6 +1,13 @@
-import { Address } from "@ton/core";
-import { intentMemo, isAtLeast, type Asset, type PaymentIntent } from "@opentip/core";
-import type { ChainAdapter, PaymentCheck, PaymentRequest, VerifyContext } from "../../adapter";
+import { Address, beginCell, type Cell } from "@ton/core";
+import { feeMemo, intentMemo, isAtLeast, type Asset, type PaymentIntent } from "@opentip/core";
+import type {
+  BuildContext,
+  ChainAdapter,
+  PaymentCheck,
+  PaymentRequest,
+  VerifyContext,
+  WalletTransaction,
+} from "../../adapter";
 
 /** Tether USD jetton master on TON mainnet. */
 export const USDT_JETTON_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -27,6 +34,96 @@ function buildPaymentRequest(intent: PaymentIntent): PaymentRequest {
   if (asset.contract) params.set("jetton", asset.contract);
   const uri = `ton://transfer/${toUserFriendly(intent.recipient)}?${params.toString()}`;
   return { uri, qrPayload: uri, exactMinor: minor, memo };
+}
+
+/** TEP-74 jetton transfer op code. */
+const JETTON_TRANSFER_OP = 0x0f8a7ea5;
+/** Gas attached to each jetton transfer message. The wallet returns the unused part. */
+const JETTON_GAS_NANO = 50_000_000n;
+/** Forwarded to the recipient's jetton wallet so it emits a transfer notification with the comment. */
+const JETTON_FORWARD_NANO = 1n;
+/** How long a signed transaction stays valid. Wallets refuse longer windows. */
+const TX_VALIDITY_SECONDS = 5 * 60;
+
+function tonApiBase(network: BuildContext["network"]): string {
+  return network === "testnet" ? "https://testnet.tonapi.io" : "https://tonapi.io";
+}
+
+function commentCell(text: string): Cell {
+  return beginCell().storeUint(0, 32).storeStringTail(text).endCell();
+}
+
+function jettonTransferBody(amount: bigint, to: Address, responseTo: Address, comment: string): Cell {
+  return beginCell()
+    .storeUint(JETTON_TRANSFER_OP, 32)
+    .storeUint(0, 64)
+    .storeCoins(amount)
+    .storeAddress(to)
+    .storeAddress(responseTo)
+    .storeBit(false)
+    .storeCoins(JETTON_FORWARD_NANO)
+    .storeBit(true)
+    .storeRef(commentCell(comment))
+    .endCell();
+}
+
+/** Resolves the sender's jetton wallet through the jetton master's `get_wallet_address`. */
+async function jettonWalletOf(master: string, owner: Address, ctx: BuildContext): Promise<Address> {
+  const url =
+    `${tonApiBase(ctx.network)}/v2/blockchain/accounts/${Address.parse(master).toRawString()}` +
+    `/methods/get_wallet_address?args=${owner.toRawString()}`;
+  const headers: Record<string, string> = ctx.apiKey ? { Authorization: `Bearer ${ctx.apiKey}` } : {};
+  const res = await ctx.fetch(url, { headers });
+  if (!res.ok) throw new Error(`tonapi get_wallet_address ${res.status}`);
+  const data = (await res.json()) as { decoded?: { jetton_wallet_address?: string } };
+  const address = data.decoded?.jetton_wallet_address;
+  if (!address) throw new Error("tonapi get_wallet_address: no address in response");
+  return Address.parse(address);
+}
+
+/**
+ * Tip plus service fee as one TON Connect transaction (ADR 0007). Native TON sends two
+ * plain transfers. Jettons send two TEP-74 transfers from the guest's jetton wallet.
+ */
+async function buildWalletTransaction(intent: PaymentIntent, ctx: BuildContext): Promise<WalletTransaction> {
+  const { asset, minor } = intent.money;
+  const sender = Address.parse(ctx.sender);
+  const recipient = Address.parse(intent.recipient);
+  const treasury = ctx.treasury ? Address.parse(ctx.treasury) : undefined;
+  const fee = intent.feeMinor ?? 0n;
+  const legs: Array<{ to: Address; amount: bigint; comment: string }> = [
+    { to: recipient, amount: minor, comment: intentMemo(intent) },
+  ];
+  if (treasury && fee > 0n) legs.push({ to: treasury, amount: fee, comment: feeMemo(intent) });
+
+  const now = ctx.now ?? new Date();
+  const validUntil = Math.min(
+    Math.floor(now.getTime() / 1000) + TX_VALIDITY_SECONDS,
+    Math.floor(intent.expiresAt.getTime() / 1000),
+  );
+
+  if (!asset.contract) {
+    return {
+      kind: "ton-connect",
+      validUntil,
+      messages: legs.map((leg) => ({
+        address: leg.to.toString({ bounceable: false, urlSafe: true }),
+        amount: leg.amount.toString(),
+        payload: commentCell(leg.comment).toBoc().toString("base64"),
+      })),
+    };
+  }
+
+  const jettonWallet = await jettonWalletOf(asset.contract, sender, ctx);
+  return {
+    kind: "ton-connect",
+    validUntil,
+    messages: legs.map((leg) => ({
+      address: jettonWallet.toString({ bounceable: true, urlSafe: true }),
+      amount: JETTON_GAS_NANO.toString(),
+      payload: jettonTransferBody(leg.amount, leg.to, sender, leg.comment).toBoc().toString("base64"),
+    })),
+  };
 }
 
 /** Minimal shape of the TonAPI `/v2/accounts/{id}/events` response this adapter reads. */
@@ -56,7 +153,7 @@ interface TonApiEvents {
 }
 
 async function verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck> {
-  const base = ctx.network === "testnet" ? "https://testnet.tonapi.io" : "https://tonapi.io";
+  const base = tonApiBase(ctx.network);
   const account = Address.parse(intent.recipient).toRawString();
   const startDate = Math.floor(ctx.since.getTime() / 1000);
   const url = `${base}/v2/accounts/${account}/events?limit=50&start_date=${startDate}`;
@@ -123,5 +220,6 @@ export const tonAdapter: ChainAdapter = {
   },
   normalizeAddress: toUserFriendly,
   buildPaymentRequest,
+  buildWalletTransaction,
   verifyPayment,
 };

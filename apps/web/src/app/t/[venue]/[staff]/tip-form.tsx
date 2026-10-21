@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { toDataURL } from "qrcode";
-import type { ChainId } from "@opentip/core";
+import { computeServiceFee, defaultFeePolicy, formatAmount, parseAmount, type ChainId } from "@opentip/core";
+import { TonConnectPay } from "./ton-connect-pay";
 
 /** One payable asset, as plain serializable data. */
 export interface TipOption {
@@ -11,7 +12,12 @@ export interface TipOption {
   symbol: string;
   decimals: number;
   stable: boolean;
+  contract?: string;
+  /** True when the guest can add the service fee on this chain (ADR 0007). */
+  feeAvailable: boolean;
 }
+
+type WalletConnect = { kind: "ton-connect"; network: "mainnet" | "testnet" } | null;
 
 interface TipFormProps {
   venueSlug: string;
@@ -30,6 +36,8 @@ interface Payment {
   amount: string;
   exactAmount: string;
   symbol: string;
+  feeAmount: string | null;
+  walletConnect: WalletConnect;
   expiresAt: number;
   qrDataUrl: string;
 }
@@ -45,6 +53,8 @@ interface CreateIntentResponse {
   exactAmount: string;
   amount: string;
   symbol: string;
+  feeAmount: string | null;
+  walletConnect: WalletConnect;
   expiresAt: string;
 }
 
@@ -95,6 +105,24 @@ function CopyRow({ label, value, suffix }: { label: string; value: string; suffi
   );
 }
 
+/** Fee preview for the pick screen. Mirrors the server, which computes the real value. */
+function previewFee(option: TipOption, amount: string): string | null {
+  try {
+    const asset = {
+      chain: option.chain,
+      symbol: option.symbol,
+      decimals: option.decimals,
+      stable: option.stable,
+      ...(option.contract ? { contract: option.contract } : {}),
+    };
+    const money = parseAmount(amount, asset);
+    if (money.minor <= 0n) return null;
+    return formatAmount(computeServiceFee(money, defaultFeePolicy(option.decimals)));
+  } catch {
+    return null;
+  }
+}
+
 function defaultOptionIndex(options: TipOption[]): number {
   const stable = options.findIndex((o) => o.stable);
   return stable === -1 ? 0 : stable;
@@ -104,6 +132,7 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
   const [phase, setPhase] = useState<Phase>("pick");
   const [optionIndex, setOptionIndex] = useState(() => defaultOptionIndex(options));
   const [amount, setAmount] = useState("");
+  const [feeOn, setFeeOn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [now, setNow] = useState(0);
@@ -112,6 +141,7 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
   const presets = option.stable ? STABLE_PRESETS : VOLATILE_PRESETS;
   const trimmedAmount = amount.trim();
   const amountValid = AMOUNT_PATTERN.test(trimmedAmount);
+  const feePreview = option.feeAvailable && feeOn && amountValid ? previewFee(option, trimmedAmount) : null;
   const paymentId = phase === "pay" ? payment?.id : undefined;
   const expiresAt = payment?.expiresAt;
 
@@ -179,6 +209,7 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
           chain: option.chain,
           symbol: option.symbol,
           amount: trimmedAmount,
+          fee: feeOn,
         }),
       });
       const data = (await res.json().catch(() => null)) as
@@ -199,6 +230,8 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
         amount: data.amount,
         exactAmount: data.exactAmount,
         symbol: data.symbol,
+        feeAmount: data.feeAmount,
+        walletConnect: data.walletConnect,
         expiresAt: new Date(data.expiresAt).getTime(),
         qrDataUrl,
       });
@@ -216,6 +249,21 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
         <p className="text-2xl font-semibold">
           {payment.amount} {payment.symbol}
         </p>
+        {payment.walletConnect ? (
+          <>
+            <TonConnectPay
+              intentId={payment.id}
+              network={payment.walletConnect.network}
+              className={primaryButton}
+              label={
+                payment.feeAmount
+                  ? `Pay ${payment.amount} + ${payment.feeAmount} ${payment.symbol}`
+                  : `Pay ${payment.amount} ${payment.symbol}`
+              }
+            />
+            <p className="text-sm text-zinc-500">Or scan the QR with any TON wallet</p>
+          </>
+        ) : null}
         <Image
           unoptimized
           src={payment.qrDataUrl}
@@ -369,6 +417,26 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
           className="min-h-12 rounded-xl border border-zinc-200 bg-transparent px-4 text-lg outline-none focus:border-zinc-900 dark:border-zinc-800 dark:focus:border-zinc-100"
         />
       </label>
+
+      {option.feeAvailable ? (
+        <label className="flex items-start gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+          <input
+            type="checkbox"
+            checked={feeOn}
+            disabled={creating}
+            onChange={(e) => setFeeOn(e.target.checked)}
+            className="mt-1 h-5 w-5 accent-zinc-900 dark:accent-zinc-100"
+          />
+          <span className="flex flex-col gap-1">
+            <span className="text-base">
+              Add service fee{feePreview ? ` ${feePreview} ${option.symbol}` : ""}
+            </span>
+            <span className="text-sm text-zinc-500">
+              Keeps OpenTip free for staff. The whole tip goes to them.
+            </span>
+          </span>
+        </label>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <button

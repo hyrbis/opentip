@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { getAdapter, listAdapters } from "@opentip/chains";
-import { createIntent, formatAmount, parseAmount, pickFreeTag, type ChainId } from "@opentip/core";
+import {
+  computeServiceFee,
+  createIntent,
+  defaultFeePolicy,
+  formatAmount,
+  parseAmount,
+  pickFreeTag,
+  type ChainId,
+} from "@opentip/core";
 import { findStaffForGuest, insertIntent, listOpenTags } from "@opentip/db";
 import { getDb } from "@/lib/db";
+import { chainNetwork, treasuryFor } from "@/lib/treasury";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +24,8 @@ interface CreateIntentBody {
   chain: ChainId;
   symbol: string;
   amount: string;
+  /** Whether the guest keeps the service fee on. Defaults to true. */
+  fee: boolean;
 }
 
 function badRequest(error: string, status = 400) {
@@ -23,7 +34,7 @@ function badRequest(error: string, status = 400) {
 
 function parseBody(body: unknown): CreateIntentBody | null {
   if (typeof body !== "object" || body === null) return null;
-  const { venue, staff, chain, symbol, amount } = body as Record<string, unknown>;
+  const { venue, staff, chain, symbol, amount, fee } = body as Record<string, unknown>;
   if (
     typeof venue !== "string" ||
     typeof staff !== "string" ||
@@ -35,7 +46,8 @@ function parseBody(body: unknown): CreateIntentBody | null {
   }
   if (!AMOUNT_PATTERN.test(amount)) return null;
   if (!listAdapters().some((a) => a.chain === chain)) return null;
-  return { venue, staff, chain: chain as ChainId, symbol, amount };
+  if (fee !== undefined && typeof fee !== "boolean") return null;
+  return { venue, staff, chain: chain as ChainId, symbol, amount, fee: fee ?? true };
 }
 
 export async function POST(request: Request) {
@@ -77,6 +89,9 @@ export async function POST(request: Request) {
       ? undefined
       : pickFreeTag(await listOpenTags(db, wallet.address, asset.symbol, asset.contract ?? null));
     const reference = adapter.createReference?.();
+    // The fee needs a treasury on this chain and a wallet that signs several messages at once.
+    const feeSupported = treasuryFor(body.chain) !== undefined && adapter.buildWalletTransaction !== undefined;
+    const fee = feeSupported && body.fee ? computeServiceFee(money, defaultFeePolicy(asset.decimals)) : undefined;
 
     const intent = createIntent({
       venueId: target.venue.id,
@@ -85,6 +100,7 @@ export async function POST(request: Request) {
       money,
       ...(tag !== undefined ? { tag } : {}),
       ...(reference !== undefined ? { reference } : {}),
+      ...(fee !== undefined ? { feeMinor: fee.minor } : {}),
     });
     const paymentRequest = adapter.buildPaymentRequest(intent);
 
@@ -101,6 +117,7 @@ export async function POST(request: Request) {
       exactMinor: paymentRequest.exactMinor,
       reference: reference ?? null,
       tag: tag ?? null,
+      feeMinor: fee?.minor ?? 0n,
       status: intent.status,
       createdAt: intent.createdAt,
       expiresAt: intent.expiresAt,
@@ -118,6 +135,8 @@ export async function POST(request: Request) {
         exactAmount: formatAmount({ asset, minor: paymentRequest.exactMinor }),
         amount: formatAmount(money),
         symbol: asset.symbol,
+        feeAmount: fee ? formatAmount(fee) : null,
+        walletConnect: adapter.buildWalletTransaction ? { kind: "ton-connect", network: chainNetwork(asset.chain) } : null,
         expiresAt: intent.expiresAt.toISOString(),
       },
       { status: 201 },

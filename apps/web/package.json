@@ -10,13 +10,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "next": "16.4.2",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@opentip/core": "workspace:*",
     "@opentip/chains": "workspace:*",
+    "@opentip/core": "workspace:*",
     "@opentip/db": "workspace:*",
-    "qrcode": "^1.5.4"
+    "@tonconnect/ui-react": "^5.0.1",
+    "next": "16.4.2",
+    "qrcode": "^1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

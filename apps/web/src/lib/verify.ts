@@ -15,7 +15,7 @@ export interface VerifyResult {
   txHash?: string;
 }
 
-function toPaymentIntent(row: IntentRow): PaymentIntent {
+export function toPaymentIntent(row: IntentRow): PaymentIntent {
   const asset = getAdapter(row.chain).assets.find(
     (a) => a.symbol === row.assetSymbol && (a.contract ?? null) === (row.assetContract ?? null),
   );
@@ -31,6 +31,7 @@ function toPaymentIntent(row: IntentRow): PaymentIntent {
     status: row.status,
     ...(row.tag !== null ? { tag: row.tag } : {}),
     ...(row.reference !== null ? { reference: row.reference } : {}),
+    ...(row.feeMinor > 0n ? { feeMinor: row.feeMinor } : {}),
   };
 }
 

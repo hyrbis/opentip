@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Address, Cell } from "@ton/core";
 import { createIntent } from "@opentip/core";
 import { TON_ASSETS, tonAdapter } from "../adapters/ton/index";
 import { getAdapter } from "../registry";
@@ -8,15 +9,22 @@ const RECIPIENT = "EQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqB2N";
 const USDT = TON_ASSETS[0]!;
 const TON = TON_ASSETS[1]!;
 
-const intent = (asset = USDT) =>
+const SENDER = "UQAo1yFlMct9WJUfTYcDtEiYZzebX6AZBa1utQHBYAXAeLHy";
+const TREASURY = "UQAnk4d87MytRRSjo8bJhJM5oQP8jBR0Z2b_Q39uq_3nXJFp";
+const NOW = new Date("2026-10-21T10:00:00Z");
+
+const intent = (asset = USDT, feeMinor?: bigint) =>
   createIntent({
     venueId: "v",
     staffId: "s",
     recipient: RECIPIENT,
     money: { asset, minor: asset === USDT ? 2_500_000n : 1_000_000_000n },
     id: "AbCdEfGhJkMn",
-    now: new Date("2026-10-21T10:00:00Z"),
+    now: NOW,
+    ...(feeMinor !== undefined ? { feeMinor } : {}),
   });
+
+const bodyOf = (payload: string | undefined) => Cell.fromBase64(payload!).beginParse();
 
 const fetchReturning = (body: unknown): typeof fetch =>
   (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
@@ -108,5 +116,65 @@ describe("ton adapter", () => {
     const failingFetch = (async () => new Response("nope", { status: 503 })) as unknown as typeof fetch;
     const check = await tonAdapter.verifyPayment(i, { fetch: failingFetch, since: i.createdAt });
     expect(check).toEqual({ status: "failed", reason: "tonapi 503" });
+  });
+
+  it("builds a native tip plus fee as two messages", async () => {
+    const tx = await tonAdapter.buildWalletTransaction!(intent(TON, 100_000_000n), {
+      fetch: fetchReturning({}),
+      sender: SENDER,
+      treasury: TREASURY,
+      network: "testnet",
+      now: NOW,
+    });
+    expect(tx.kind).toBe("ton-connect");
+    expect(tx.validUntil).toBe(Math.floor(NOW.getTime() / 1000) + 300);
+    expect(tx.messages).toHaveLength(2);
+    expect(tx.messages[0]!.address).toBe(tonAdapter.normalizeAddress(RECIPIENT));
+    expect(tx.messages[0]!.amount).toBe("1000000000");
+    expect(tx.messages[1]!.address).toBe(TREASURY);
+    expect(tx.messages[1]!.amount).toBe("100000000");
+    const body = bodyOf(tx.messages[1]!.payload);
+    expect(body.loadUint(32)).toBe(0);
+    expect(body.loadStringTail()).toBe("otp-fee:AbCdEfGhJkMn");
+  });
+
+  it("skips the fee message without a treasury or a fee", async () => {
+    const ctx = { fetch: fetchReturning({}), sender: SENDER, now: NOW };
+    expect((await tonAdapter.buildWalletTransaction!(intent(TON, 100n), ctx)).messages).toHaveLength(1);
+    expect((await tonAdapter.buildWalletTransaction!(intent(TON), { ...ctx, treasury: TREASURY })).messages).toHaveLength(1);
+  });
+
+  it("builds jetton transfers from the sender's jetton wallet", async () => {
+    const jettonWallet = "0:1111111111111111111111111111111111111111111111111111111111111111";
+    const calls: string[] = [];
+    const recordingFetch = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ decoded: { jetton_wallet_address: jettonWallet } }));
+    }) as unknown as typeof fetch;
+    const tx = await tonAdapter.buildWalletTransaction!(intent(USDT, 125_000n), {
+      fetch: recordingFetch,
+      sender: SENDER,
+      treasury: TREASURY,
+      network: "testnet",
+      now: NOW,
+    });
+    expect(calls[0]).toContain("testnet.tonapi.io");
+    expect(calls[0]).toContain(`args=${Address.parse(SENDER).toRawString()}`);
+    expect(tx.messages).toHaveLength(2);
+    for (const m of tx.messages) {
+      expect(m.address).toBe(Address.parse(jettonWallet).toString({ bounceable: true, urlSafe: true }));
+      expect(m.amount).toBe("50000000");
+    }
+    const tip = bodyOf(tx.messages[0]!.payload);
+    expect(tip.loadUint(32)).toBe(0x0f8a7ea5);
+    tip.loadUint(64);
+    expect(tip.loadCoins()).toBe(2_500_000n);
+    expect(tip.loadAddress().equals(Address.parse(RECIPIENT))).toBe(true);
+    expect(tip.loadAddress().equals(Address.parse(SENDER))).toBe(true);
+    const fee = bodyOf(tx.messages[1]!.payload);
+    fee.loadUint(32);
+    fee.loadUint(64);
+    expect(fee.loadCoins()).toBe(125_000n);
+    expect(fee.loadAddress().equals(Address.parse(TREASURY))).toBe(true);
   });
 });

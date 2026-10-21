@@ -28,6 +28,32 @@ export interface VerifyContext {
   network?: "mainnet" | "testnet";
 }
 
+/** Settings for building a wallet transaction. Keys stay server-side, as in VerifyContext. */
+export interface BuildContext {
+  fetch: typeof fetch;
+  /** Address of the guest's wallet, known after the wallet connects. */
+  sender: string;
+  /** OpenTip treasury for this chain. The fee message is skipped when undefined. */
+  treasury?: string;
+  apiKey?: string;
+  network?: "mainnet" | "testnet";
+  now?: Date;
+}
+
+/** A multi-message transaction the guest signs in a connected wallet (TON Connect). */
+export interface WalletTransaction {
+  readonly kind: "ton-connect";
+  /** Unix seconds after which the wallet must refuse to sign. */
+  readonly validUntil: number;
+  readonly messages: ReadonlyArray<{
+    readonly address: string;
+    /** Native coin amount in minor units, as a decimal string. */
+    readonly amount: string;
+    /** Base64 BOC of the message body, if any. */
+    readonly payload?: string;
+  }>;
+}
+
 export interface ChainAdapter {
   readonly chain: ChainId;
   readonly family: ChainFamily;
@@ -42,5 +68,10 @@ export interface ChainAdapter {
   /** Normalize an address to the canonical form stored in the database. */
   normalizeAddress(address: string): string;
   buildPaymentRequest(intent: PaymentIntent): PaymentRequest;
+  /**
+   * Builds the tip transfer plus the service fee transfer as one transaction for a
+   * connected wallet. Only chains whose wallets sign several messages at once implement it.
+   */
+  buildWalletTransaction?(intent: PaymentIntent, ctx: BuildContext): Promise<WalletTransaction>;
   verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck>;
 }

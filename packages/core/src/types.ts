@@ -39,6 +39,8 @@ export interface PaymentIntent {
   readonly tag?: number;
   /** Per-intent reference account for Solana Pay. Undefined on other chains. */
   readonly reference?: string;
+  /** Service fee the guest agreed to pay on top, in the same asset (ADR 0007). Undefined when off. */
+  readonly feeMinor?: bigint;
 }
 
 export interface Tip {

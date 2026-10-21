@@ -12,6 +12,7 @@ export interface CreateIntentInput {
   id?: string;
   tag?: number;
   reference?: string;
+  feeMinor?: bigint;
 }
 
 export function createIntent(input: CreateIntentInput): PaymentIntent {
@@ -30,6 +31,7 @@ export function createIntent(input: CreateIntentInput): PaymentIntent {
     status: "pending",
     ...(input.tag !== undefined ? { tag: input.tag } : {}),
     ...(input.reference !== undefined ? { reference: input.reference } : {}),
+    ...(input.feeMinor !== undefined && input.feeMinor > 0n ? { feeMinor: input.feeMinor } : {}),
   };
 }
 
@@ -40,6 +42,11 @@ export function isExpired(intent: PaymentIntent, now: Date = new Date()): boolea
 /** Memo written into the transfer on chains that support one. */
 export function intentMemo(intent: PaymentIntent): string {
   return `otp:${intent.id}`;
+}
+
+/** Memo written into the service fee transfer, so the treasury ledger can match it. */
+export function feeMemo(intent: PaymentIntent): string {
+  return `otp-fee:${intent.id}`;
 }
 
 export function parseIntentMemo(memo: string | null | undefined): string | null {

@@ -4,6 +4,8 @@ import { cache } from "react";
 import { getAdapter } from "@opentip/chains";
 import { findStaffForGuest } from "@opentip/db";
 import { getDb } from "@/lib/db";
+import { treasuryFor } from "@/lib/treasury";
+import { GuestProviders } from "./providers";
 import { TipForm, type TipOption } from "./tip-form";
 
 interface PageProps {
@@ -27,14 +29,20 @@ export default async function GuestTipPage({ params }: PageProps) {
   const target = await loadTarget(venue, staff);
   if (!target) notFound();
 
-  const options: TipOption[] = target.wallets.flatMap((wallet) =>
-    getAdapter(wallet.chain).assets.map((asset) => ({
+  const options: TipOption[] = target.wallets.flatMap((wallet) => {
+    const adapter = getAdapter(wallet.chain);
+    // The service fee needs a treasury on the chain and a wallet that signs several messages at once.
+    const feeAvailable = treasuryFor(wallet.chain) !== undefined && adapter.buildWalletTransaction !== undefined;
+    return adapter.assets.map((asset) => ({
       chain: asset.chain,
       symbol: asset.symbol,
       decimals: asset.decimals,
       stable: asset.stable,
-    })),
-  );
+      ...(asset.contract ? { contract: asset.contract } : {}),
+      feeAvailable,
+    }));
+  });
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 px-4 py-10 font-sans">
@@ -50,7 +58,9 @@ export default async function GuestTipPage({ params }: PageProps) {
           This person has not linked a wallet yet.
         </p>
       ) : (
-        <TipForm venueSlug={venue} staffSlug={staff} options={options} />
+        <GuestProviders manifestUrl={`${origin}/tonconnect-manifest.json`}>
+          <TipForm venueSlug={venue} staffSlug={staff} options={options} />
+        </GuestProviders>
       )}
     </main>
   );
