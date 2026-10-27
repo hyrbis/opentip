@@ -39,7 +39,14 @@ async function main(): Promise<void> {
       .values({ id: "venue_demo", ...venue })
       .onConflictDoUpdate({ target: venues.id, set: venue });
 
-    const person = { venueId: "venue_demo", slug: "anna", displayName: "Anna", role: "Barista", active: true };
+    const person = {
+      venueId: "venue_demo",
+      slug: "anna",
+      displayName: "Anna",
+      role: "Barista",
+      inviteCode: "demo-anna",
+      active: true,
+    };
     await db
       .insert(staff)
       .values({ id: "staff_anna", ...person })
@@ -50,7 +57,7 @@ async function main(): Promise<void> {
       await db
         .insert(wallets)
         .values({ id: `wallet_anna_${chain}`, ...wallet })
-        .onConflictDoUpdate({ target: wallets.id, set: wallet });
+        .onConflictDoUpdate({ target: [wallets.staffId, wallets.chain], set: wallet });
     }
   } finally {
     await client.end();
@@ -59,6 +66,7 @@ async function main(): Promise<void> {
   const origin = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const chains = resolved.map((w) => w.chain).join(", ");
   console.log(`Seeded demo venue with wallets on ${chains}. Guest page: ${origin}/t/demo-cafe/anna`);
+  console.log(`Staff join link: ${origin}/join/demo-anna`);
 }
 
 main().catch((error: unknown) => {

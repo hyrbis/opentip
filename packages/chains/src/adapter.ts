@@ -54,6 +54,29 @@ export interface WalletTransaction {
   }>;
 }
 
+/** Proof that the user controls an address, as the wallet returns it (TON Connect `ton_proof`). */
+export interface OwnershipProof {
+  readonly address: string;
+  readonly publicKey: string;
+  readonly walletStateInit: string;
+  readonly proof: {
+    readonly timestamp: number;
+    readonly domain: { readonly lengthBytes: number; readonly value: string };
+    readonly signature: string;
+    readonly payload: string;
+  };
+}
+
+export interface ProofContext {
+  /** Host the wallet signed for, e.g. "opentip.app". Must equal proof.domain.value. */
+  domain: string;
+  /** Returns true when the payload was issued by us and is still fresh. */
+  acceptPayload: (payload: string) => boolean;
+  now?: Date;
+}
+
+export type OwnershipCheck = { ok: true; address: string } | { ok: false; reason: string };
+
 export interface ChainAdapter {
   readonly chain: ChainId;
   readonly family: ChainFamily;
@@ -81,4 +104,9 @@ export interface ChainAdapter {
    */
   listIncoming?(recipient: string, asset: Asset, ctx: VerifyContext): Promise<IncomingTransfer[]>;
   verifyPayment(intent: PaymentIntent, ctx: VerifyContext): Promise<PaymentCheck>;
+  /**
+   * Checks that the user controls an address by a signed proof from the wallet.
+   * On success returns the normalized address. Chains without a proof scheme do not implement it.
+   */
+  verifyOwnershipProof?(input: OwnershipProof, ctx: ProofContext): Promise<OwnershipCheck>;
 }

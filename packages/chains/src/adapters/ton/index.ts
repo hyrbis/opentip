@@ -15,6 +15,7 @@ import type {
   VerifyContext,
   WalletTransaction,
 } from "../../adapter";
+import { verifyTonProof } from "./proof";
 
 /** Tether USD jetton master on TON mainnet. */
 export const USDT_JETTON_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -245,4 +246,5 @@ export const tonAdapter: ChainAdapter = {
   buildWalletTransaction,
   listIncoming,
   verifyPayment,
+  verifyOwnershipProof: verifyTonProof,
 };

@@ -1,6 +1,6 @@
-import { and, asc, count, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, lt } from "drizzle-orm";
 import { getAdapter } from "@opentip/chains";
-import { shortId, type IntentStatus, type PaymentIntent } from "@opentip/core";
+import { shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
 import { paymentIntents, staff, tips, venues, wallets } from "./schema";
 
@@ -10,6 +10,7 @@ export type WalletRow = typeof wallets.$inferSelect;
 export type IntentRow = typeof paymentIntents.$inferSelect;
 export type NewIntentRow = typeof paymentIntents.$inferInsert;
 export type NewTipRow = typeof tips.$inferInsert;
+export type TipRow = typeof tips.$inferSelect;
 
 export interface GuestTarget {
   venue: VenueRow;
@@ -182,4 +183,90 @@ export async function recordFee(db: Db, intentId: string, feeMinor: bigint): Pro
     .where(and(eq(tips.intentId, intentId), eq(tips.feeMinor, 0n)))
     .returning({ id: tips.id });
   return rows.length > 0;
+}
+
+export interface StaffWithVenue {
+  staff: StaffRow;
+  venue: VenueRow;
+}
+
+/** Finds the staff member bound to a Telegram account. */
+export async function findStaffByTelegramId(db: Db, telegramId: bigint): Promise<StaffWithVenue | null> {
+  const rows = await db
+    .select({ staff, venue: venues })
+    .from(staff)
+    .innerJoin(venues, eq(staff.venueId, venues.id))
+    .where(eq(staff.telegramId, telegramId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Finds the staff member a venue invited with this code. */
+export async function findStaffByInviteCode(db: Db, code: string): Promise<StaffWithVenue | null> {
+  const rows = await db
+    .select({ staff, venue: venues })
+    .from(staff)
+    .innerJoin(venues, eq(staff.venueId, venues.id))
+    .where(eq(staff.inviteCode, code))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Binds a Telegram account to a staff row. Updates the avatar when given.
+ * The venue owns the display name, so `displayName` is not written.
+ */
+export async function bindTelegram(
+  db: Db,
+  staffId: string,
+  telegramId: bigint,
+  profile: { displayName?: string; avatarUrl?: string },
+): Promise<void> {
+  await db
+    .update(staff)
+    .set({
+      telegramId,
+      ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl } : {}),
+    })
+    .where(eq(staff.id, staffId));
+}
+
+/** Loads one staff member with the venue and all wallets. */
+export async function findStaffById(
+  db: Db,
+  staffId: string,
+): Promise<{ staff: StaffRow; venue: VenueRow; wallets: WalletRow[] } | null> {
+  const rows = await db
+    .select({ staff, venue: venues })
+    .from(staff)
+    .innerJoin(venues, eq(staff.venueId, venues.id))
+    .where(eq(staff.id, staffId))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  const staffWallets = await db.select().from(wallets).where(eq(wallets.staffId, staffId));
+  return { staff: row.staff, venue: row.venue, wallets: staffWallets };
+}
+
+/** Stores the proven wallet of a staff member. One wallet per chain replaces the old one. */
+export async function upsertWallet(
+  db: Db,
+  row: { staffId: string; chain: ChainId; address: string; verifiedAt: Date },
+): Promise<void> {
+  await db
+    .insert(wallets)
+    .values({ id: shortId(), ...row })
+    .onConflictDoUpdate({
+      target: [wallets.staffId, wallets.chain],
+      set: { address: row.address, verifiedAt: row.verifiedAt },
+    });
+}
+
+export async function deleteWallet(db: Db, staffId: string, chain: ChainId): Promise<void> {
+  await db.delete(wallets).where(and(eq(wallets.staffId, staffId), eq(wallets.chain, chain)));
+}
+
+/** Confirmed tips of one staff member, newest first. */
+export async function listTipsForStaff(db: Db, staffId: string, limit = 50): Promise<TipRow[]> {
+  return db.select().from(tips).where(eq(tips.staffId, staffId)).orderBy(desc(tips.confirmedAt)).limit(limit);
 }

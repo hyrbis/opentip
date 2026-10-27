@@ -33,6 +33,8 @@ export const staff = pgTable(
     displayName: text("display_name").notNull(),
     role: text("role"),
     avatarUrl: text("avatar_url"),
+    /** Code the venue hands to the staff member. Opening /join/<code> binds their Telegram account. */
+    inviteCode: text("invite_code").unique(),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

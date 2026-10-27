@@ -8,7 +8,7 @@
 - [x] `db`: schema for venues, staff, wallets, intents, tips
 - [x] Guest page `/t/<venue>/<staff>`: amount presets, asset switch, QR + deep link,
       confirmation polling
-- [ ] Staff sign-in with Telegram, wallet linking by signature, tip history
+- [x] Staff sign-in with Telegram, wallet linking by signature, tip history
 - [ ] Venue admin: staff list, printable QR cards (PDF)
 - [ ] Deploy to Vercel + Neon, demo venue with testnet wallets
 - [ ] README with GIF and architecture diagram
