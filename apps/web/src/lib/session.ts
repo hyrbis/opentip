@@ -12,9 +12,10 @@ export const sessionCookieOptions = {
   maxAge: SESSION_TTL_SECONDS,
 } as const;
 
+/** A venue owner without a staff profile has `staffId: null`. */
 export interface Session {
-  staffId: string;
   telegramId: bigint;
+  staffId: string | null;
 }
 
 /** Reads SESSION_SECRET on each call, so a missing value fails the request, not the import. */
@@ -29,9 +30,9 @@ function mac(payloadB64: string): Buffer {
 }
 
 /** Returns a signed cookie value: base64url(payload) "." base64url(hmac). */
-export function createSession(staffId: string, telegramId: bigint): string {
+export function createSession(telegramId: bigint, staffId: string | null): string {
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  const payload = JSON.stringify({ staffId, telegramId: telegramId.toString(), exp });
+  const payload = JSON.stringify({ telegramId: telegramId.toString(), staffId, exp });
   const payloadB64 = Buffer.from(payload, "utf8").toString("base64url");
   return `${payloadB64}.${mac(payloadB64).toString("base64url")}`;
 }
@@ -50,12 +51,12 @@ export function readSession(value: string | undefined): Session | null {
       telegramId?: unknown;
       exp?: unknown;
     };
-    if (typeof data.staffId !== "string" || typeof data.telegramId !== "string" || typeof data.exp !== "number") {
-      return null;
-    }
+    const staffId = data.staffId;
+    if (staffId !== null && typeof staffId !== "string") return null;
+    if (typeof data.telegramId !== "string" || typeof data.exp !== "number") return null;
     if (data.exp < Math.floor(Date.now() / 1000)) return null;
     if (!/^\d+$/.test(data.telegramId)) return null;
-    return { staffId: data.staffId, telegramId: BigInt(data.telegramId) };
+    return { telegramId: BigInt(data.telegramId), staffId };
   } catch {
     return null;
   }

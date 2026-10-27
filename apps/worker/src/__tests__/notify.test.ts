@@ -22,7 +22,16 @@ import { notify, type NotifyDeps } from "../notify";
 const NOW = new Date("2026-10-28T10:00:00Z");
 
 function venue(name = "Blue Cup"): VenueRow {
-  return { id: "v1", slug: "blue-cup", name, city: null, defaultChain: "ton", createdAt: NOW };
+  return {
+    id: "v1",
+    slug: "blue-cup",
+    name,
+    city: null,
+    defaultChain: "ton",
+    ownerTelegramId: null,
+    claimCode: null,
+    createdAt: NOW,
+  };
 }
 
 function staff(telegramId: bigint | null = 777n): StaffRow {

@@ -13,7 +13,9 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export async function DELETE(_request: Request, { params }: { params: Promise<{ chain: string }> }) {
   try {
     const session = await getSession();
-    if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
+    if (!session || session.staffId === null) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
+    }
 
     const { chain } = await params;
     const adapter = listAdapters().find((a) => a.chain === chain);

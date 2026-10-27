@@ -33,7 +33,13 @@ async function main(): Promise<void> {
   const client = postgres(url, { prepare: false, max: 1 });
   const db = drizzle(client, { schema });
   try {
-    const venue = { slug: "demo-cafe", name: "Demo Cafe", city: "Belgrade", defaultChain: "ton" as const };
+    const venue = {
+      slug: "demo-cafe",
+      name: "Demo Cafe",
+      city: "Belgrade",
+      defaultChain: "ton" as const,
+      claimCode: "demo-venue",
+    };
     await db
       .insert(venues)
       .values({ id: "venue_demo", ...venue })
@@ -67,6 +73,7 @@ async function main(): Promise<void> {
   const chains = resolved.map((w) => w.chain).join(", ");
   console.log(`Seeded demo venue with wallets on ${chains}. Guest page: ${origin}/t/demo-cafe/anna`);
   console.log(`Staff join link: ${origin}/join/demo-anna`);
+  console.log(`Venue claim link: ${origin}/claim/demo-venue`);
 }
 
 main().catch((error: unknown) => {

@@ -11,7 +11,9 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export async function GET() {
   try {
     const session = await getSession();
-    if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
+    if (!session || session.staffId === null) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
+    }
     return NextResponse.json({ payload: issuePayload() }, { headers: NO_STORE });
   } catch (error) {
     console.error(error);

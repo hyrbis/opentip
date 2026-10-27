@@ -14,14 +14,22 @@ import {
 export const chainEnum = pgEnum("chain", ["ton", "tron", "base", "polygon", "arbitrum", "solana"]);
 export const intentStatusEnum = pgEnum("intent_status", ["pending", "confirmed", "expired", "failed"]);
 
-export const venues = pgTable("venues", {
-  id: text("id").primaryKey(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  city: text("city"),
-  defaultChain: chainEnum("default_chain").notNull().default("ton"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const venues = pgTable(
+  "venues",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    city: text("city"),
+    defaultChain: chainEnum("default_chain").notNull().default("ton"),
+    /** Telegram account that manages the venue. Set when the owner opens /claim/<code>. */
+    ownerTelegramId: bigint("owner_telegram_id", { mode: "bigint" }),
+    /** Code that lets a Telegram account claim the venue (ADR 0010). */
+    claimCode: text("claim_code").unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("venues_owner_idx").on(t.ownerTelegramId)],
+);
 
 export const staff = pgTable(
   "staff",

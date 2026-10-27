@@ -5,6 +5,7 @@ import { toDataURL } from "qrcode";
 import { listAdapters } from "@opentip/chains";
 import { formatAmount } from "@opentip/core";
 import { findStaffById, listTipsForStaff, type TipRow, type WalletRow } from "@opentip/db";
+import { CopyButton } from "@/components/copy-button";
 import { getDb } from "@/lib/db";
 import { txUrl } from "@/lib/explorer";
 import { initials } from "@/lib/initials";
@@ -12,7 +13,6 @@ import { appOrigin } from "@/lib/origin";
 import { getSession } from "@/lib/session";
 import { telegramBotUsername } from "@/lib/telegram";
 import { chainNetwork } from "@/lib/treasury";
-import { CopyButton } from "./copy-button";
 import { LinkTonWallet } from "./link-ton-wallet";
 import { MeProviders } from "./providers";
 import { TelegramLogin } from "./telegram-login";
@@ -128,7 +128,7 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
   const errorKey = typeof error === "string" ? error : undefined;
 
   const session = await getSession();
-  const profile = session ? await findStaffById(getDb(), session.staffId) : null;
+  const profile = session && session.staffId !== null ? await findStaffById(getDb(), session.staffId) : null;
   if (!profile) return <SignIn origin={origin} error={errorKey} />;
 
   const { staff, venue, wallets } = profile;

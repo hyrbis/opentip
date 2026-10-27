@@ -9,7 +9,7 @@
 - [x] Guest page `/t/<venue>/<staff>`: amount presets, asset switch, QR + deep link,
       confirmation polling
 - [x] Staff sign-in with Telegram, wallet linking by signature, tip history
-- [ ] Venue admin: staff list, printable QR cards (PDF)
+- [x] Venue admin: staff list, printable QR cards (PDF)
 - [ ] Deploy to Vercel + Neon, demo venue with testnet wallets
 - [ ] README with GIF and architecture diagram
 

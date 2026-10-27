@@ -42,7 +42,7 @@ function parseBody(body: unknown): { chain: string; proof: OwnershipProof } | nu
 export async function POST(request: Request) {
   try {
     const session = await getSession();
-    if (!session) return bad("unauthorized", 401);
+    if (!session || session.staffId === null) return bad("unauthorized", 401);
 
     const parsed = parseBody(await request.json().catch(() => null));
     if (!parsed) return bad("invalid body");

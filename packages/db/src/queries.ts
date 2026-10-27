@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { getAdapter } from "@opentip/chains";
 import { shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
@@ -246,6 +246,100 @@ export async function findStaffById(
   if (!row) return null;
   const staffWallets = await db.select().from(wallets).where(eq(wallets.staffId, staffId));
   return { staff: row.staff, venue: row.venue, wallets: staffWallets };
+}
+
+/** Finds the venue that this claim code belongs to. */
+export async function findVenueByClaimCode(db: Db, code: string): Promise<VenueRow | null> {
+  const rows = await db.select().from(venues).where(eq(venues.claimCode, code)).limit(1);
+  return rows[0] ?? null;
+}
+
+/** Makes a Telegram account the owner of a venue. */
+export async function bindVenueOwner(db: Db, venueId: string, telegramId: bigint): Promise<void> {
+  await db.update(venues).set({ ownerTelegramId: telegramId }).where(eq(venues.id, venueId));
+}
+
+/** Venues that a Telegram account owns, by name. */
+export async function listVenuesByOwner(db: Db, telegramId: bigint): Promise<VenueRow[]> {
+  return db.select().from(venues).where(eq(venues.ownerTelegramId, telegramId)).orderBy(asc(venues.name));
+}
+
+/** Finds a venue by slug only when this Telegram account owns it. */
+export async function findVenueForOwner(db: Db, slug: string, telegramId: bigint): Promise<VenueRow | null> {
+  const rows = await db
+    .select()
+    .from(venues)
+    .where(and(eq(venues.slug, slug), eq(venues.ownerTelegramId, telegramId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export interface StaffWithWallets {
+  staff: StaffRow;
+  wallets: WalletRow[];
+}
+
+/** All staff of a venue with their wallets, oldest first. Uses two queries. */
+export async function listStaffForVenue(db: Db, venueId: string): Promise<StaffWithWallets[]> {
+  const people = await db.select().from(staff).where(eq(staff.venueId, venueId)).orderBy(asc(staff.createdAt));
+  if (people.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(wallets)
+    .where(inArray(wallets.staffId, people.map((p) => p.id)));
+  const byStaff = new Map<string, WalletRow[]>();
+  for (const row of rows) {
+    const list = byStaff.get(row.staffId);
+    if (list) list.push(row);
+    else byStaff.set(row.staffId, [row]);
+  }
+  return people.map((p) => ({ staff: p, wallets: byStaff.get(p.id) ?? [] }));
+}
+
+/** Adds a staff member to a venue. */
+export async function createStaff(
+  db: Db,
+  row: { venueId: string; slug: string; displayName: string; role: string | null; inviteCode: string },
+): Promise<StaffRow> {
+  const inserted = await db.insert(staff).values({ id: shortId(), ...row }).returning();
+  const created = inserted[0];
+  if (!created) throw new Error("Staff insert returned no row");
+  return created;
+}
+
+export async function staffSlugExists(db: Db, venueId: string, slug: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: staff.id })
+    .from(staff)
+    .where(and(eq(staff.venueId, venueId), eq(staff.slug, slug)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** Writes only the given fields of a staff row. */
+export async function updateStaff(
+  db: Db,
+  staffId: string,
+  patch: { active?: boolean; role?: string | null; displayName?: string; inviteCode?: string },
+): Promise<void> {
+  const set = {
+    ...(patch.active !== undefined ? { active: patch.active } : {}),
+    ...(patch.role !== undefined ? { role: patch.role } : {}),
+    ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
+    ...(patch.inviteCode !== undefined ? { inviteCode: patch.inviteCode } : {}),
+  };
+  if (Object.keys(set).length === 0) return;
+  await db.update(staff).set(set).where(eq(staff.id, staffId));
+}
+
+/** Finds a staff member only when the row belongs to this venue. */
+export async function findStaffInVenue(db: Db, venueId: string, staffId: string): Promise<StaffRow | null> {
+  const rows = await db
+    .select()
+    .from(staff)
+    .where(and(eq(staff.venueId, venueId), eq(staff.id, staffId)))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 /** Stores the proven wallet of a staff member. One wallet per chain replaces the old one. */

@@ -67,6 +67,7 @@ pnpm check             # typecheck + lint + tests
 ```
 
 Open the guest URL that `pnpm db:seed` prints.
+The seed prints three links: the guest page, the staff join link and the venue claim link.
 
 Node 22 and pnpm 10 are required.
 
