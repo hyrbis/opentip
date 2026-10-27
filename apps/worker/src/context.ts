@@ -49,3 +49,28 @@ export function treasuries(): Array<{ chain: ChainId; address: string }> {
   }
   return out;
 }
+
+/** Block explorer link for a transaction. The network flags pick the testnet explorer. */
+export function explorerUrl(chain: ChainId, txHash: string): string | undefined {
+  const env = process.env;
+  switch (chain) {
+    case "ton":
+      return network(env.TON_NETWORK) === "testnet"
+        ? `https://testnet.tonviewer.com/transaction/${txHash}`
+        : `https://tonviewer.com/transaction/${txHash}`;
+    case "tron":
+      return network(env.TRON_NETWORK) === "testnet"
+        ? `https://nile.tronscan.org/#/transaction/${txHash}`
+        : `https://tronscan.org/#/transaction/${txHash}`;
+    case "base":
+      return `https://basescan.org/tx/${txHash}`;
+    case "solana":
+      return network(env.SOLANA_NETWORK) === "testnet"
+        ? `https://solscan.io/tx/${txHash}?cluster=devnet`
+        : `https://solscan.io/tx/${txHash}`;
+    case "polygon":
+      return `https://polygonscan.com/tx/${txHash}`;
+    case "arbitrum":
+      return `https://arbiscan.io/tx/${txHash}`;
+  }
+}

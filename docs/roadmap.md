@@ -23,7 +23,7 @@
 - [ ] Polygon and Arbitrum through `createEvmAdapter`
 - [ ] Team pool: tip "the whole team", split by shift weights
 - [ ] Guest review together with the tip (1–5 stars + text)
-- [ ] Telegram notifications to staff on each confirmed tip
+- [x] Telegram notifications to staff on each confirmed tip
 
 ## Phase 3 (if there is traction)
 

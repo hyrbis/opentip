@@ -107,6 +107,8 @@ export const tips = pgTable(
     /** True when a payment arrived without a matching intent (late or manual). */
     unmatched: boolean("unmatched").notNull().default(false),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when the worker sent the Telegram message to the staff member, or gave up on it. */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("tips_chain_tx_idx").on(t.chain, t.txHash),

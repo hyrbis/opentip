@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { getAdapter } from "@opentip/chains";
 import { shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
@@ -269,4 +269,27 @@ export async function deleteWallet(db: Db, staffId: string, chain: ChainId): Pro
 /** Confirmed tips of one staff member, newest first. */
 export async function listTipsForStaff(db: Db, staffId: string, limit = 50): Promise<TipRow[]> {
   return db.select().from(tips).where(eq(tips.staffId, staffId)).orderBy(desc(tips.confirmedAt)).limit(limit);
+}
+
+export interface TipToNotify {
+  tip: TipRow;
+  staff: StaffRow;
+  venue: VenueRow;
+}
+
+/** Tips that wait for a Telegram message, oldest first. Staff without Telegram wait until they claim the profile. */
+export async function listTipsToNotify(db: Db, limit = 50): Promise<TipToNotify[]> {
+  return db
+    .select({ tip: tips, staff, venue: venues })
+    .from(tips)
+    .innerJoin(staff, eq(tips.staffId, staff.id))
+    .innerJoin(venues, eq(tips.venueId, venues.id))
+    .where(and(isNull(tips.notifiedAt), isNotNull(staff.telegramId)))
+    .orderBy(asc(tips.confirmedAt))
+    .limit(limit);
+}
+
+/** Marks a tip as notified, so the worker does not send it again. */
+export async function markTipNotified(db: Db, tipId: string, at: Date): Promise<void> {
+  await db.update(tips).set({ notifiedAt: at }).where(eq(tips.id, tipId));
 }

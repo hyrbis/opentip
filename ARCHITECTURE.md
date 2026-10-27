@@ -41,6 +41,7 @@ guest opens /t/<venue>/<staff>
   -> on match: Tip is written, intent -> confirmed, page shows "received"
   -> on expiry without match: intent -> expired
   -> fee transfers to the treasury (`otp-fee:<id>`) are attached to the tip
+  -> worker sends a Telegram message to the staff member (tips.notified_at)
 ```
 
 The server never signs anything. Confirmation is read-only. See

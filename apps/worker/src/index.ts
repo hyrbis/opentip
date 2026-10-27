@@ -1,5 +1,6 @@
 import { createDb } from "@opentip/db";
-import { treasuries, verifyContext } from "./context";
+import { explorerUrl, treasuries, verifyContext } from "./context";
+import { notify } from "./notify";
 import { sweep } from "./sweep";
 
 const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 5000);
@@ -15,6 +16,9 @@ async function main(): Promise<void> {
   if (!url) throw new Error("DATABASE_URL is not set");
   const db = createDb(url);
   const deps = { db, verifyContext, treasuries: treasuries(), log };
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
+  if (!botToken) log("notifications off: TELEGRAM_BOT_TOKEN is not set");
 
   log(`worker up, poll ${POLL_MS} ms, treasuries: ${deps.treasuries.map((t) => t.chain).join(", ") || "none"}`);
 
@@ -32,8 +36,10 @@ async function main(): Promise<void> {
     try {
       const stats = await sweep(deps, feesSince);
       feesSince = new Date(started - FEE_OVERLAP_MS);
-      if (stats.groups > 0 || stats.expired > 0 || stats.fees > 0 || stats.errors > 0) {
-        log(`pass: ${stats.groups} wallets, ${stats.confirmed} confirmed, ${stats.late} late, ${stats.expired} expired, ${stats.fees} fees, ${stats.errors} errors`);
+      const n = botToken ? await notify({ db, fetch: globalThis.fetch, botToken, explorerUrl, log }) : { sent: 0, failed: 0 };
+      const notified = n.sent + n.failed > 0 ? `, ${n.sent} notified` : "";
+      if (stats.groups > 0 || stats.expired > 0 || stats.fees > 0 || stats.errors > 0 || notified) {
+        log(`pass: ${stats.groups} wallets, ${stats.confirmed} confirmed, ${stats.late} late, ${stats.expired} expired, ${stats.fees} fees, ${stats.errors} errors${notified}`);
       }
     } catch (error) {
       log(`pass failed: ${error instanceof Error ? error.message : String(error)}`);
