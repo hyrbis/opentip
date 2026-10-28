@@ -43,6 +43,13 @@
       "when": 1793139210150,
       "tag": "0005_venue_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793140663634,
+      "tag": "0006_reviews",
+      "breakpoints": true
     }
   ]
 }

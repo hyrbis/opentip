@@ -299,6 +299,20 @@ body {
   .field input::placeholder {
     color: var(--fg-faint);
   }
+  .field textarea {
+    min-width: 0;
+    flex: 1;
+    background: transparent;
+    outline: none;
+    resize: none;
+    font-size: 1rem;
+    line-height: 1.4;
+    padding: 0.875rem 0;
+    color: var(--fg);
+  }
+  .field textarea::placeholder {
+    color: var(--fg-faint);
+  }
   .switch {
     position: relative;
     display: inline-block;

@@ -6,3 +6,4 @@ export * from "./id";
 export * from "./fee";
 export * from "./match";
 export * from "./text";
+export * from "./review";

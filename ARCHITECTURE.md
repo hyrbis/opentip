@@ -21,6 +21,8 @@ Dependency direction: `web, worker -> db -> chains -> core`.
 - **PaymentIntent** — one attempt by a guest to tip. Fixes the recipient, the
   asset, the amount and a unique reference. Expires after 30 minutes.
 - **Tip** — a confirmed on-chain payment matched to a PaymentIntent.
+- **Review** — a 1–5 rating with optional text, one per confirmed PaymentIntent.
+  Written by the guest after the tip, read by staff and the venue.
 - **SplitRule** — how a venue divides a tip that is addressed to the whole team
   (phase 2, see [ADR 0005](docs/adr/0005-team-pool-phase-2.md)).
 

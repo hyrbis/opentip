@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { getAdapter } from "@opentip/chains";
 import { shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
-import { paymentIntents, staff, tips, venues, wallets } from "./schema";
+import { paymentIntents, reviews, staff, tips, venues, wallets } from "./schema";
 
 export type VenueRow = typeof venues.$inferSelect;
 export type StaffRow = typeof staff.$inferSelect;
@@ -11,6 +11,7 @@ export type IntentRow = typeof paymentIntents.$inferSelect;
 export type NewIntentRow = typeof paymentIntents.$inferInsert;
 export type NewTipRow = typeof tips.$inferInsert;
 export type TipRow = typeof tips.$inferSelect;
+export type ReviewRow = typeof reviews.$inferSelect;
 
 export interface GuestTarget {
   venue: VenueRow;
@@ -360,9 +361,66 @@ export async function deleteWallet(db: Db, staffId: string, chain: ChainId): Pro
   await db.delete(wallets).where(and(eq(wallets.staffId, staffId), eq(wallets.chain, chain)));
 }
 
-/** Confirmed tips of one staff member, newest first. */
-export async function listTipsForStaff(db: Db, staffId: string, limit = 50): Promise<TipRow[]> {
-  return db.select().from(tips).where(eq(tips.staffId, staffId)).orderBy(desc(tips.confirmedAt)).limit(limit);
+export interface TipWithReview {
+  tip: TipRow;
+  review: { rating: number; text: string | null } | null;
+}
+
+/** Confirmed tips of one staff member with the guest review, newest first. */
+export async function listTipsForStaff(db: Db, staffId: string, limit = 50): Promise<TipWithReview[]> {
+  const rows = await db
+    .select({ tip: tips, rating: reviews.rating, text: reviews.text })
+    .from(tips)
+    .leftJoin(reviews, eq(reviews.intentId, tips.intentId))
+    .where(eq(tips.staffId, staffId))
+    .orderBy(desc(tips.confirmedAt))
+    .limit(limit);
+  return rows.map((r) => ({ tip: r.tip, review: r.rating === null ? null : { rating: r.rating, text: r.text } }));
+}
+
+/** Stores the review of one intent. Returns true when a row was written, false when one exists. */
+export async function insertReviewIfAbsent(
+  db: Db,
+  row: { id: string; intentId: string; venueId: string; staffId: string; rating: number; text: string | null },
+): Promise<boolean> {
+  const inserted = await db
+    .insert(reviews)
+    .values(row)
+    .onConflictDoNothing({ target: reviews.intentId })
+    .returning({ id: reviews.id });
+  return inserted.length > 0;
+}
+
+export interface ReviewWithStaff {
+  review: ReviewRow;
+  staffName: string;
+}
+
+/** Latest reviews of a venue with the staff name, newest first. */
+export async function listRecentReviews(db: Db, venueId: string, limit = 10): Promise<ReviewWithStaff[]> {
+  return db
+    .select({ review: reviews, staffName: staff.displayName })
+    .from(reviews)
+    .innerJoin(staff, eq(reviews.staffId, staff.id))
+    .where(eq(reviews.venueId, venueId))
+    .orderBy(desc(reviews.createdAt))
+    .limit(limit);
+}
+
+/** Review count and average rating of a venue since a date. The average has one decimal. */
+export async function reviewStats(
+  db: Db,
+  venueId: string,
+  since: Date,
+): Promise<{ count: number; average: number | null }> {
+  const rows = await db
+    .select({ n: count(), avg: avg(reviews.rating) })
+    .from(reviews)
+    .where(and(eq(reviews.venueId, venueId), gte(reviews.createdAt, since)));
+  const n = Number(rows[0]?.n ?? 0);
+  const raw = rows[0]?.avg;
+  if (n === 0 || raw === null || raw === undefined) return { count: n, average: null };
+  return { count: n, average: Math.round(Number(raw) * 10) / 10 };
 }
 
 export interface TipToNotify {

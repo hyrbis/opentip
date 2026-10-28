@@ -4,12 +4,13 @@ import type { CSSProperties } from "react";
 import { toDataURL } from "qrcode";
 import { listAdapters } from "@opentip/chains";
 import { formatAmount } from "@opentip/core";
-import { findStaffById, listTipsForStaff, type TipRow, type WalletRow } from "@opentip/db";
+import { findStaffById, listTipsForStaff, type TipWithReview, type WalletRow } from "@opentip/db";
 import { CopyButton } from "@/components/copy-button";
 import { getDb } from "@/lib/db";
 import { txUrl } from "@/lib/explorer";
 import { initials } from "@/lib/initials";
 import { appOrigin } from "@/lib/origin";
+import { stars } from "@/lib/stars";
 import { getSession } from "@/lib/session";
 import { telegramBotUsername } from "@/lib/telegram";
 import { chainNetwork } from "@/lib/treasury";
@@ -59,7 +60,8 @@ function SignIn({ origin, error }: { origin: string; error: string | undefined }
   );
 }
 
-function TipLine({ tip, network }: { tip: TipRow; network: "mainnet" | "testnet" }) {
+function TipLine({ item, network }: { item: TipWithReview; network: "mainnet" | "testnet" }) {
+  const { tip, review } = item;
   const asset = { chain: tip.chain, symbol: tip.assetSymbol, decimals: tip.decimals, stable: false };
   const link = txUrl(tip.chain, tip.txHash, network);
   return (
@@ -72,6 +74,16 @@ function TipLine({ tip, network }: { tip: TipRow; network: "mainnet" | "testnet"
             <span className="text-sm text-fg-muted"> +{formatAmount({ asset, minor: tip.feeMinor })} fee</span>
           ) : null}
         </span>
+        {review ? (
+          <span className="flex flex-col gap-0.5">
+            <span className="text-accent" aria-label={`${review.rating} of 5 stars`}>
+              {stars(review.rating)}
+            </span>
+            {review.text ? (
+              <span className="line-clamp-3 text-sm whitespace-pre-line text-fg-muted">{review.text}</span>
+            ) : null}
+          </span>
+        ) : null}
         <span className="text-xs text-fg-faint">
           {tip.confirmedAt.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
         </span>
@@ -184,8 +196,8 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
           <p className="text-fg-muted">No tips yet. Put your QR on the table.</p>
         ) : (
           <ul className="flex flex-col">
-            {tips.map((tip) => (
-              <TipLine key={tip.id} tip={tip} network={chainNetwork(tip.chain)} />
+            {tips.map((item) => (
+              <TipLine key={item.tip.id} item={item} network={chainNetwork(item.tip.chain)} />
             ))}
           </ul>
         )}

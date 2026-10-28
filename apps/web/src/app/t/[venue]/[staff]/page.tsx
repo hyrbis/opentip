@@ -77,7 +77,7 @@ export default async function GuestTipPage({ params }: PageProps) {
         </p>
       ) : (
         <GuestProviders manifestUrl={`${origin}/tonconnect-manifest.json`}>
-          <TipForm venueSlug={venue} staffSlug={staff} options={options} />
+          <TipForm venueSlug={venue} staffSlug={staff} staffName={target.staff.displayName} options={options} />
         </GuestProviders>
       )}
 

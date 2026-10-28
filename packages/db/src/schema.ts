@@ -123,3 +123,19 @@ export const tips = pgTable(
     index("tips_staff_confirmed_idx").on(t.staffId, t.confirmedAt),
   ],
 );
+
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: text("id").primaryKey(),
+    intentId: text("intent_id").notNull().unique().references(() => paymentIntents.id),
+    venueId: text("venue_id").notNull().references(() => venues.id),
+    staffId: text("staff_id").notNull().references(() => staff.id),
+    /** 1..5 */
+    rating: integer("rating").notNull(),
+    /** Optional free text, max 500 characters, trimmed. */
+    text: text("text"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("reviews_venue_created_idx").on(t.venueId, t.createdAt), index("reviews_staff_idx").on(t.staffId)],
+);

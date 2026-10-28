@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState, type CSSProperties } from "react";
 import { toDataURL } from "qrcode";
 import { computeServiceFee, defaultFeePolicy, formatAmount, parseAmount, type ChainId } from "@opentip/core";
+import { ReviewForm } from "./review-form";
 import { TonConnectPay } from "./ton-connect-pay";
 
 /** One payable asset, as plain serializable data. */
@@ -22,6 +23,8 @@ type WalletConnect = { kind: "ton-connect"; network: "mainnet" | "testnet" } | n
 interface TipFormProps {
   venueSlug: string;
   staffSlug: string;
+  /** Display name of the staff member, for the review placeholder. */
+  staffName: string;
   options: TipOption[];
 }
 
@@ -130,7 +133,7 @@ function defaultOptionIndex(options: TipOption[]): number {
   return stable === -1 ? 0 : stable;
 }
 
-export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
+export function TipForm({ venueSlug, staffSlug, staffName, options }: TipFormProps) {
   const [phase, setPhase] = useState<Phase>("pick");
   const [optionIndex, setOptionIndex] = useState(() => defaultOptionIndex(options));
   const [amount, setAmount] = useState("");
@@ -370,7 +373,8 @@ export function TipForm({ venueSlug, staffSlug, options }: TipFormProps) {
           </p>
           <p className="text-fg-muted">Straight to their wallet. Thank you!</p>
         </div>
-        <button type="button" onClick={reset} className="btn-ghost reveal" style={step(6)}>
+        <ReviewForm intentId={payment.id} staffName={staffName} style={step(5)} />
+        <button type="button" onClick={reset} className="btn-text reveal" style={step(6)}>
           Tip again
         </button>
       </section>
