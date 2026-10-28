@@ -21,7 +21,7 @@
 - [ ] Service fee on Solana Pay through a transaction request
 - [x] Verification worker (ADR 0008), rate limit on intents
 - [ ] Polygon and Arbitrum through `createEvmAdapter`
-- [ ] Team pool: tip "the whole team", split by shift weights
+- [x] Team pool: tip "the whole team", split by shift weights
 - [x] Guest review together with the tip (1–5 stars + text)
 - [x] Telegram notifications to staff on each confirmed tip
 

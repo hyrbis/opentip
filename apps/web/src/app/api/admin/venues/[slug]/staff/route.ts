@@ -12,6 +12,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const NAME_MAX = 60;
 const ROLE_MAX = 40;
 const SLUG_TRIES = 50;
+/** Slug of the team pool row. A person never gets it. */
+const TEAM_SLUG = "team";
 
 function bad(error: string, status = 400) {
   return NextResponse.json({ error }, { status, headers: NO_STORE });
@@ -42,6 +44,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     let slug: string | null = null;
     for (let n = 1; n <= SLUG_TRIES; n++) {
       const candidate = n === 1 ? base : `${base}-${n}`;
+      // "team" belongs to the pool row (ADR 0011).
+      if (candidate === TEAM_SLUG) continue;
       if (!(await staffSlugExists(db, venueId, candidate))) {
         slug = candidate;
         break;

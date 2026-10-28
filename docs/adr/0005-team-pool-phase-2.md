@@ -1,6 +1,6 @@
 # ADR 0005: team pools are phase 2 and stay non-custodial
 
-Date: 2026-10-21. Status: proposed.
+Date: 2026-10-21. Status: accepted, implemented by ADR 0011.
 
 ## Problem
 

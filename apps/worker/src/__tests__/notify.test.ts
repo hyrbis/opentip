@@ -45,6 +45,8 @@ function staff(telegramId: bigint | null = 777n): StaffRow {
     avatarUrl: null,
     inviteCode: null,
     active: true,
+    kind: "person",
+    poolShare: 1,
     createdAt: NOW,
   };
 }

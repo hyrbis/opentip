@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { ChainId } from "@opentip/core";
 
 /** Removes the linked wallet of one chain and reloads the server data. */
-export function UnlinkWallet({ chain }: { chain: ChainId }) {
+export function UnlinkWallet({ chain, url = `/api/me/wallets/${chain}` }: { chain: ChainId; url?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +14,7 @@ export function UnlinkWallet({ chain }: { chain: ChainId }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/me/wallets/${chain}`, { method: "DELETE" });
+      const res = await fetch(url, { method: "DELETE" });
       if (!res.ok) {
         setError("Could not unlink. Try again.");
         return;

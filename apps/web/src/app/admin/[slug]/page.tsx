@@ -8,6 +8,7 @@ import {
   type ReviewWithStaff,
   type StaffWithWallets,
 } from "@opentip/db";
+import { TonConnectProvider } from "@/components/ton-connect-provider";
 import { requireOwner } from "@/lib/admin";
 import { getDb } from "@/lib/db";
 import { initials } from "@/lib/initials";
@@ -15,6 +16,7 @@ import { appOrigin } from "@/lib/origin";
 import { stars } from "@/lib/stars";
 import { AddStaffForm } from "./add-staff-form";
 import { StaffRowActions } from "./staff-row-actions";
+import { TeamPoolCard } from "./team-pool-card";
 
 export const dynamic = "force-dynamic";
 
@@ -104,7 +106,20 @@ export default async function VenueAdminPage({ params }: PageProps) {
     reviewStats(db, venue.id, statsSince()),
     listRecentReviews(db, venue.id, 10),
   ]);
+  // The team row also prints as a card, so it counts for the QR hint.
   const anyWallet = people.some((p) => p.staff.active && p.wallets.length > 0);
+  const persons = people.filter((p) => p.staff.kind === "person");
+  const teamItem = people.find((p) => p.staff.kind === "team");
+  const team = teamItem
+    ? {
+        id: teamItem.staff.id,
+        active: teamItem.staff.active,
+        tonAddress: teamItem.wallets.find((w) => w.chain === "ton")?.address ?? null,
+      }
+    : null;
+  const members = persons
+    .filter((p) => p.staff.active)
+    .map((p) => ({ id: p.staff.id, displayName: p.staff.displayName, poolShare: p.staff.poolShare }));
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-7 px-4 pt-8 pb-10">
@@ -116,11 +131,11 @@ export default async function VenueAdminPage({ params }: PageProps) {
 
       <section className="card reveal flex flex-col gap-2 p-5" style={step(1)}>
         <h2 className="font-display text-xl font-700">Staff</h2>
-        {people.length === 0 ? (
+        {persons.length === 0 ? (
           <p className="text-fg-muted">No staff yet. Add the first person below.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-line">
-            {people.map((item) => (
+            {persons.map((item) => (
               <StaffLine key={item.staff.id} item={item} venueSlug={venue.slug} origin={origin} />
             ))}
           </ul>
@@ -130,7 +145,17 @@ export default async function VenueAdminPage({ params }: PageProps) {
         </div>
       </section>
 
-      <section className="card reveal flex flex-col gap-2 p-5" style={step(2)}>
+      <section className="card reveal flex flex-col gap-4 p-5" style={step(2)}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-700">Team pool</h2>
+          {team !== null && !team.active ? <span className="eyebrow text-danger">inactive</span> : null}
+        </div>
+        <TonConnectProvider manifestUrl={`${origin}/tonconnect-manifest.json`}>
+          <TeamPoolCard venueSlug={venue.slug} origin={origin} team={team} members={members} />
+        </TonConnectProvider>
+      </section>
+
+      <section className="card reveal flex flex-col gap-2 p-5" style={step(3)}>
         <h2 className="font-display text-xl font-700">Reviews</h2>
         {stats.count === 0 || stats.average === null ? (
           <p className="text-fg-muted">No reviews yet.</p>
@@ -149,7 +174,7 @@ export default async function VenueAdminPage({ params }: PageProps) {
         ) : null}
       </section>
 
-      <section className="card reveal flex flex-col gap-4 p-5" style={step(3)}>
+      <section className="card reveal flex flex-col gap-4 p-5" style={step(4)}>
         <h2 className="font-display text-xl font-700">QR cards</h2>
         <p className="text-fg-muted">
           One A4 sheet. Six cards per page, one per active staff member. Print, cut, put on the tables.
@@ -164,7 +189,7 @@ export default async function VenueAdminPage({ params }: PageProps) {
         </a>
       </section>
 
-      <form action="/api/auth/logout" method="post" className="reveal flex justify-center" style={step(4)}>
+      <form action="/api/auth/logout" method="post" className="reveal flex justify-center" style={step(5)}>
         <button type="submit" className="btn-text">
           Sign out
         </button>

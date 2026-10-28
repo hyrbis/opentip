@@ -14,7 +14,15 @@ function hasProof(reply: ProofReply | undefined): reply is Extract<ProofReply, {
  * Links a TON wallet by TON Connect `ton_proof`. The server issues the payload,
  * the wallet signs it, and the server checks the signature before it stores the address.
  */
-export function LinkTonWallet() {
+export function LinkTonWallet({
+  payloadUrl = "/api/me/ton-proof",
+  linkUrl = "/api/me/wallets",
+}: {
+  /** Endpoint that issues the `ton_proof` payload. */
+  payloadUrl?: string;
+  /** Endpoint that checks the proof and stores the address. */
+  linkUrl?: string;
+} = {}) {
   const router = useRouter();
   const [tonConnectUI] = useTonConnectUI();
   const wallet = useTonWallet();
@@ -27,7 +35,7 @@ export function LinkTonWallet() {
   const preparePayload = useCallback(async (): Promise<boolean> => {
     tonConnectUI.setConnectRequestParameters({ state: "loading" });
     try {
-      const res = await fetch("/api/me/ton-proof", { cache: "no-store" });
+      const res = await fetch(payloadUrl, { cache: "no-store" });
       const data = (await res.json().catch(() => null)) as { payload?: string } | null;
       if (!res.ok || !data?.payload) throw new Error("no payload");
       tonConnectUI.setConnectRequestParameters({ state: "ready", value: { tonProof: data.payload } });
@@ -36,7 +44,7 @@ export function LinkTonWallet() {
       tonConnectUI.setConnectRequestParameters(null);
       return false;
     }
-  }, [tonConnectUI]);
+  }, [tonConnectUI, payloadUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +64,7 @@ export function LinkTonWallet() {
       setBusy(true);
       setError(null);
       try {
-        const res = await fetch("/api/me/wallets", {
+        const res = await fetch(linkUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -83,7 +91,7 @@ export function LinkTonWallet() {
         setPayloadFailed(!(await preparePayload()));
       }
     });
-  }, [tonConnectUI, router, preparePayload]);
+  }, [tonConnectUI, router, preparePayload, linkUrl]);
 
   const connectedWithoutProof = wallet !== null && !hasProof(wallet.connectItems?.tonProof) && !busy;
 

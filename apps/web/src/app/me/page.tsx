@@ -4,8 +4,17 @@ import type { CSSProperties } from "react";
 import { toDataURL } from "qrcode";
 import { listAdapters } from "@opentip/chains";
 import { formatAmount } from "@opentip/core";
-import { findStaffById, listTipsForStaff, type TipWithReview, type WalletRow } from "@opentip/db";
+import {
+  findStaffById,
+  findTeamForVenue,
+  listPoolSharesForStaff,
+  listTipsForStaff,
+  type PoolShareWithTip,
+  type TipWithReview,
+  type WalletRow,
+} from "@opentip/db";
 import { CopyButton } from "@/components/copy-button";
+import { TonConnectProvider } from "@/components/ton-connect-provider";
 import { getDb } from "@/lib/db";
 import { txUrl } from "@/lib/explorer";
 import { initials } from "@/lib/initials";
@@ -15,7 +24,6 @@ import { getSession } from "@/lib/session";
 import { telegramBotUsername } from "@/lib/telegram";
 import { chainNetwork } from "@/lib/treasury";
 import { LinkTonWallet } from "./link-ton-wallet";
-import { MeProviders } from "./providers";
 import { TelegramLogin } from "./telegram-login";
 import { UnlinkWallet } from "./unlink-wallet";
 
@@ -102,6 +110,32 @@ function TipLine({ item, network }: { item: TipWithReview; network: "mainnet" | 
   );
 }
 
+function ShareLine({ item, network }: { item: PoolShareWithTip; network: "mainnet" | "testnet" }) {
+  const { share, tip } = item;
+  const asset = { chain: tip.chain, symbol: tip.assetSymbol, decimals: tip.decimals, stable: false };
+  const link = txUrl(tip.chain, tip.txHash, network);
+  return (
+    <li className="flex items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="mono-amount text-lg">
+          {formatAmount({ asset, minor: share.amountMinor })}{" "}
+          <span className="text-sm text-fg-muted">{tip.assetSymbol}</span>
+        </span>
+        <span className="text-xs text-fg-faint">
+          {tip.confirmedAt.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
+        </span>
+      </span>
+      {link ? (
+        <a href={link} target="_blank" rel="noreferrer" className="mono-amount shrink-0 text-xs text-accent">
+          {shorten(tip.txHash)}
+        </a>
+      ) : (
+        <span className="mono-amount shrink-0 text-xs text-fg-muted">{shorten(tip.txHash)}</span>
+      )}
+    </li>
+  );
+}
+
 function WalletLine({ chain, name, wallet }: { chain: string; name: string; wallet: WalletRow | undefined }) {
   if (chain !== "ton") {
     return (
@@ -144,7 +178,9 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
   if (!profile) return <SignIn origin={origin} error={errorKey} />;
 
   const { staff, venue, wallets } = profile;
-  const tips = await listTipsForStaff(getDb(), staff.id);
+  const db = getDb();
+  const [tips, team] = await Promise.all([listTipsForStaff(db, staff.id), findTeamForVenue(db, venue.id)]);
+  const shares = team !== null ? await listPoolSharesForStaff(db, staff.id) : [];
   const tipUrl = `${origin}/t/${venue.slug}/${staff.slug}`;
   const qrDataUrl = await toDataURL(tipUrl, { width: 512, margin: 0, color: { dark: "#07090e", light: "#ffffff" } });
 
@@ -176,7 +212,7 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
 
       <section className="card reveal flex flex-col gap-2 p-5" style={step(4)}>
         <h2 className="font-display text-xl font-700">Wallets</h2>
-        <MeProviders manifestUrl={`${origin}/tonconnect-manifest.json`}>
+        <TonConnectProvider manifestUrl={`${origin}/tonconnect-manifest.json`}>
           <ul className="flex flex-col">
             {listAdapters().map((adapter) => (
               <WalletLine
@@ -187,7 +223,7 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
               />
             ))}
           </ul>
-        </MeProviders>
+        </TonConnectProvider>
       </section>
 
       <section className="card reveal flex flex-col gap-2 p-5" style={step(5)}>
@@ -203,7 +239,29 @@ export default async function StaffCabinetPage({ searchParams }: PageProps) {
         )}
       </section>
 
-      <form action="/api/auth/logout" method="post" className="reveal flex justify-center" style={step(6)}>
+      {team !== null ? (
+        <section className="card reveal flex flex-col gap-2 p-5" style={step(6)}>
+          <h2 className="font-display text-xl font-700">Team shares</h2>
+          {staff.poolShare === 0 ? (
+            <p className="text-fg-muted">You are not in the pool.</p>
+          ) : (
+            <p className="text-fg-muted">
+              Your weight in the pool: <span className="mono-amount">{staff.poolShare}</span>
+            </p>
+          )}
+          {shares.length === 0 ? (
+            <p className="text-fg-muted">No team tips yet.</p>
+          ) : (
+            <ul className="flex flex-col">
+              {shares.map((item) => (
+                <ShareLine key={item.share.id} item={item} network={chainNetwork(item.tip.chain)} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      <form action="/api/auth/logout" method="post" className="reveal flex justify-center" style={step(7)}>
         <button type="submit" className="btn-text">
           Sign out
         </button>

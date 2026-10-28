@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 const NAME_MAX = 60;
 const ROLE_MAX = 40;
+const POOL_SHARE_MAX = 100;
 
 function bad(error: string, status = 400) {
   return NextResponse.json({ error }, { status, headers: NO_STORE });
@@ -23,20 +24,28 @@ interface Patch {
   role?: string | null;
   displayName?: string;
   regenerateInvite?: true;
+  poolShare?: number;
 }
 
 /** Checks the body field by field. Returns an error text for the first bad field. */
 function parseBody(body: unknown): Patch | string {
   if (!isObject(body)) return "invalid body";
-  const { active, regenerateInvite, role, displayName } = body;
+  const { active, regenerateInvite, role, displayName, poolShare } = body;
   if (active !== undefined && typeof active !== "boolean") return "invalid active";
   if (regenerateInvite !== undefined && regenerateInvite !== true) return "invalid regenerateInvite";
   if (role !== undefined && role !== null && typeof role !== "string") return "invalid role";
   if (displayName !== undefined && typeof displayName !== "string") return "invalid displayName";
+  if (
+    poolShare !== undefined &&
+    (typeof poolShare !== "number" || !Number.isInteger(poolShare) || poolShare < 0 || poolShare > POOL_SHARE_MAX)
+  ) {
+    return "invalid poolShare";
+  }
 
   const patch: Patch = {
     ...(active !== undefined ? { active } : {}),
     ...(regenerateInvite === true ? { regenerateInvite } : {}),
+    ...(typeof poolShare === "number" ? { poolShare } : {}),
   };
   if (typeof role === "string") {
     const trimmed = role.trim();
@@ -67,6 +76,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
     const db = getDb();
     const person = await findStaffInVenue(db, owned.venue.id, staffId);
     if (!person) return bad("not found", 404);
+    // Only people carry a pool weight. The team row is the pool itself.
+    if (parsed.poolShare !== undefined && person.kind !== "person") return bad("not a person");
 
     const inviteCode = parsed.regenerateInvite ? shortId(10) : undefined;
     await updateStaff(db, person.id, {
@@ -74,6 +85,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
       ...(parsed.role !== undefined ? { role: parsed.role } : {}),
       ...(parsed.displayName !== undefined ? { displayName: parsed.displayName } : {}),
       ...(inviteCode !== undefined ? { inviteCode } : {}),
+      ...(parsed.poolShare !== undefined ? { poolShare: parsed.poolShare } : {}),
     });
     return NextResponse.json(
       { ok: true, ...(inviteCode !== undefined ? { inviteCode } : {}) },

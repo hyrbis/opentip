@@ -13,6 +13,7 @@ import {
 
 export const chainEnum = pgEnum("chain", ["ton", "tron", "base", "polygon", "arbitrum", "solana"]);
 export const intentStatusEnum = pgEnum("intent_status", ["pending", "confirmed", "expired", "failed"]);
+export const staffKindEnum = pgEnum("staff_kind", ["person", "team"]);
 
 export const venues = pgTable(
   "venues",
@@ -44,6 +45,10 @@ export const staff = pgTable(
     /** Code the venue hands to the staff member. Opening /join/<code> binds their Telegram account. */
     inviteCode: text("invite_code").unique(),
     active: boolean("active").notNull().default(true),
+    /** A `team` row receives pool tips for the venue. One per venue. */
+    kind: staffKindEnum("kind").notNull().default("person"),
+    /** Weight of this person in the team pool. 0 removes the person from the pool. */
+    poolShare: integer("pool_share").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -138,4 +143,20 @@ export const reviews = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("reviews_venue_created_idx").on(t.venueId, t.createdAt), index("reviews_staff_idx").on(t.staffId)],
+);
+
+/** One member's share of a tip that went to the team pool. Ledger only, no transfer. */
+export const poolShares = pgTable(
+  "pool_shares",
+  {
+    id: text("id").primaryKey(),
+    tipId: text("tip_id").notNull().references(() => tips.id, { onDelete: "cascade" }),
+    staffId: text("staff_id").notNull().references(() => staff.id),
+    amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("pool_shares_tip_staff_idx").on(t.tipId, t.staffId),
+    index("pool_shares_staff_idx").on(t.staffId),
+  ],
 );

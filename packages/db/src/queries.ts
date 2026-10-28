@@ -1,8 +1,8 @@
-import { and, asc, avg, count, desc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { getAdapter } from "@opentip/chains";
-import { shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
+import { computeSplit, shortId, type ChainId, type IntentStatus, type PaymentIntent } from "@opentip/core";
 import type { Db } from "./index";
-import { paymentIntents, reviews, staff, tips, venues, wallets } from "./schema";
+import { paymentIntents, poolShares, reviews, staff, tips, venues, wallets } from "./schema";
 
 export type VenueRow = typeof venues.$inferSelect;
 export type StaffRow = typeof staff.$inferSelect;
@@ -12,6 +12,7 @@ export type NewIntentRow = typeof paymentIntents.$inferInsert;
 export type NewTipRow = typeof tips.$inferInsert;
 export type TipRow = typeof tips.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
+export type PoolShareRow = typeof poolShares.$inferSelect;
 
 export interface GuestTarget {
   venue: VenueRow;
@@ -73,14 +74,14 @@ export async function markIntent(db: Db, id: string, status: IntentStatus): Prom
   await db.update(paymentIntents).set({ status }).where(eq(paymentIntents.id, id));
 }
 
-/** Inserts a tip once per (chain, tx hash). Returns true when a row was written. */
-export async function insertTipIfAbsent(db: Db, row: NewTipRow): Promise<boolean> {
+/** Inserts a tip once per (chain, tx hash). Returns the new tip id, or null when the row already existed. */
+export async function insertTipIfAbsent(db: Db, row: NewTipRow): Promise<string | null> {
   const inserted = await db
     .insert(tips)
     .values(row)
     .onConflictDoNothing({ target: [tips.chain, tips.txHash] })
     .returning({ id: tips.id });
-  return inserted.length > 0;
+  return inserted[0]?.id ?? null;
 }
 
 /** Converts a stored intent into the domain object the adapters work with. */
@@ -138,7 +139,7 @@ export async function confirmIntent(
   row: IntentRow,
   transfer: { txHash: string; amountMinor: bigint; sender?: string },
 ): Promise<boolean> {
-  const inserted = await insertTipIfAbsent(db, {
+  const tipId = await insertTipIfAbsent(db, {
     id: shortId(),
     intentId: row.id,
     staffId: row.staffId,
@@ -151,8 +152,11 @@ export async function confirmIntent(
     sender: transfer.sender ?? null,
     unmatched: false,
   });
+  if (tipId !== null) {
+    await recordPoolShares(db, { tipId, staffId: row.staffId, venueId: row.venueId, amountMinor: transfer.amountMinor });
+  }
   await markIntent(db, row.id, "confirmed");
-  return inserted;
+  return tipId !== null;
 }
 
 /** Records a transfer that names an intent but arrived after it closed. */
@@ -161,7 +165,7 @@ export async function recordLateTip(
   row: IntentRow,
   transfer: { txHash: string; amountMinor: bigint; sender?: string },
 ): Promise<boolean> {
-  return insertTipIfAbsent(db, {
+  const tipId = await insertTipIfAbsent(db, {
     id: shortId(),
     intentId: row.id,
     staffId: row.staffId,
@@ -174,6 +178,73 @@ export async function recordLateTip(
     sender: transfer.sender ?? null,
     unmatched: true,
   });
+  if (tipId === null) return false;
+  await recordPoolShares(db, { tipId, staffId: row.staffId, venueId: row.venueId, amountMinor: transfer.amountMinor });
+  return true;
+}
+
+/**
+ * Writes the members' shares of a tip that went to the team row.
+ * Does nothing for a person, or when the pool has no members.
+ * Splits the tip amount only. The fee is never split.
+ */
+export async function recordPoolShares(
+  db: Db,
+  tip: { tipId: string; staffId: string; venueId: string; amountMinor: bigint },
+): Promise<void> {
+  const rows = await db.select({ kind: staff.kind }).from(staff).where(eq(staff.id, tip.staffId)).limit(1);
+  if (rows[0]?.kind !== "team") return;
+  const members = await listPoolMembers(db, tip.venueId);
+  if (members.length === 0) return;
+  const split = computeSplit(
+    tip.amountMinor,
+    members.map((m) => ({ staffId: m.id, weight: m.poolShare })),
+  );
+  await db
+    .insert(poolShares)
+    .values(split.map((s) => ({ id: shortId(), tipId: tip.tipId, staffId: s.staffId, amountMinor: s.minor })))
+    .onConflictDoNothing({ target: [poolShares.tipId, poolShares.staffId] });
+}
+
+/** Active people of a venue with a positive pool weight, oldest first. */
+export async function listPoolMembers(db: Db, venueId: string): Promise<StaffRow[]> {
+  return db
+    .select()
+    .from(staff)
+    .where(
+      and(eq(staff.venueId, venueId), eq(staff.kind, "person"), eq(staff.active, true), gt(staff.poolShare, 0)),
+    )
+    .orderBy(asc(staff.createdAt));
+}
+
+/** The team row of a venue, or null when the venue has no team pool. */
+export async function findTeamForVenue(db: Db, venueId: string): Promise<StaffRow | null> {
+  const rows = await db
+    .select()
+    .from(staff)
+    .where(and(eq(staff.venueId, venueId), eq(staff.kind, "team")))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Adds the team row to a venue. The caller checks `findTeamForVenue` first. */
+export async function createTeam(db: Db, venueId: string): Promise<StaffRow> {
+  const inserted = await db
+    .insert(staff)
+    .values({
+      id: shortId(),
+      venueId,
+      slug: "team",
+      displayName: "Whole team",
+      role: null,
+      kind: "team",
+      inviteCode: null,
+      poolShare: 0,
+    })
+    .returning();
+  const created = inserted[0];
+  if (!created) throw new Error("Team insert returned no row");
+  return created;
 }
 
 /** Stores the service fee seen in the treasury for the tip of one intent. */
@@ -321,13 +392,14 @@ export async function staffSlugExists(db: Db, venueId: string, slug: string): Pr
 export async function updateStaff(
   db: Db,
   staffId: string,
-  patch: { active?: boolean; role?: string | null; displayName?: string; inviteCode?: string },
+  patch: { active?: boolean; role?: string | null; displayName?: string; inviteCode?: string; poolShare?: number },
 ): Promise<void> {
   const set = {
     ...(patch.active !== undefined ? { active: patch.active } : {}),
     ...(patch.role !== undefined ? { role: patch.role } : {}),
     ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
     ...(patch.inviteCode !== undefined ? { inviteCode: patch.inviteCode } : {}),
+    ...(patch.poolShare !== undefined ? { poolShare: patch.poolShare } : {}),
   };
   if (Object.keys(set).length === 0) return;
   await db.update(staff).set(set).where(eq(staff.id, staffId));
@@ -376,6 +448,22 @@ export async function listTipsForStaff(db: Db, staffId: string, limit = 50): Pro
     .orderBy(desc(tips.confirmedAt))
     .limit(limit);
   return rows.map((r) => ({ tip: r.tip, review: r.rating === null ? null : { rating: r.rating, text: r.text } }));
+}
+
+export interface PoolShareWithTip {
+  share: PoolShareRow;
+  tip: TipRow;
+}
+
+/** Pool shares of one staff member with the tip, newest first. */
+export async function listPoolSharesForStaff(db: Db, staffId: string, limit = 50): Promise<PoolShareWithTip[]> {
+  return db
+    .select({ share: poolShares, tip: tips })
+    .from(poolShares)
+    .innerJoin(tips, eq(poolShares.tipId, tips.id))
+    .where(eq(poolShares.staffId, staffId))
+    .orderBy(desc(tips.confirmedAt))
+    .limit(limit);
 }
 
 /** Stores the review of one intent. Returns true when a row was written, false when one exists. */

@@ -17,14 +17,13 @@ Dependency direction: `web, worker -> db -> chains -> core`.
 
 - **Venue** — a cafe, bar or salon. Has a slug, a name and a list of staff.
 - **Staff** — a person who receives tips. Signs in with Telegram. Has one or
-  more **Wallets**, one per chain.
+  more **Wallets**, one per chain. A venue may have one staff row of kind `team` that holds the pool wallet.
 - **PaymentIntent** — one attempt by a guest to tip. Fixes the recipient, the
   asset, the amount and a unique reference. Expires after 30 minutes.
 - **Tip** — a confirmed on-chain payment matched to a PaymentIntent.
 - **Review** — a 1–5 rating with optional text, one per confirmed PaymentIntent.
   Written by the guest after the tip, read by staff and the venue.
-- **SplitRule** — how a venue divides a tip that is addressed to the whole team
-  (phase 2, see [ADR 0005](docs/adr/0005-team-pool-phase-2.md)).
+- **PoolShare** — one member's share of a tip that went to the venue's team pool. Ledger only: the venue pays out (see [ADR 0011](docs/adr/0011-team-pool-ledger.md)).
 
 Money is always a `bigint` in the asset's minor units. Display formatting
 happens at the edge.
